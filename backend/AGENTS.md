@@ -23,6 +23,9 @@ Rules:
 
 ## Code style (C#)
 - Target `net10.0`, nullable enabled, warnings as errors, file-scoped namespaces, `sealed` by default, `async` methods end in `Async` and take a `CancellationToken`.
+- **Never use `var`.** Always write the explicit type (`Guid id = ...`, `List<Folder> folders = ...`; target-typed `new()` is fine). Enforced by `IDE0008` as an error in `backend/.editorconfig`.
+- **One top-level type per file**, and the file is named after the type (`FolderMapper.cs` contains only `FolderMapper`). This includes small records, interfaces, options, test doubles and test classes; split them instead of grouping.
+- **Namespace = project name + folder path** (e.g. `EpicCloud.Api/Mapping/FolderMapper.cs` → `namespace EpicCloud.Api.Mapping;`). Never put a type in the project root namespace when it lives in a subfolder; add a `using` instead. Enforced by `IDE0130` as an error.
 - **Max 5 lines per method.** Extract each `for`/`foreach`/`while`/`switch`/`if` branch into a private method with an intention-revealing name.
 - **One `return` per method.** Use a result variable or expression-bodied composition; no early returns, no `return` inside loops/branches.
 - Small classes (single responsibility). Split when a class grows past roughly 100 lines or mixes concerns.
@@ -32,7 +35,7 @@ Rules:
 
 ## Exceptions
 - Base type `EpicCloudException` (in `Domain.Contracts` or a shared contracts project) with derived types: `NotFoundException`, `ValidationException`, `UnauthorizedException`, `ConflictException`, `StorageException`, `CryptoException`.
-- **Never `throw new Exception/InvalidOperationException/ArgumentException/...`** in our code. Catch third-party exceptions (EF Core, `IOException`, crypto) at the boundary and rethrow as an `EpicCloudException` subtype with the original as `InnerException`.
+- **Never `throw new Exception/InvalidOperationException/ArgumentException/NotSupportedException/FormatException/...`** in our code (production **and** test helpers). Catch third-party exceptions (EF Core, `IOException`, crypto, parsing) at the boundary and rethrow them as a custom wrapper derived from `EpicCloudException` with the original as `InnerException`. If no existing subtype fits, add a new one to `EpicCloud.Framework/Exceptions` instead of using a framework type. Only tests that simulate a foreign third-party failure may define their own `Exception` subclass.
 - Only the Api interceptor maps `EpicCloudException` subtypes to gRPC status codes (`NotFound`, `Unauthenticated`, `PermissionDenied`, `InvalidArgument`, `AlreadyExists`, `Internal`). Unknown exceptions become `Internal` without details.
 - Resources of other users are reported as `NotFound`.
 

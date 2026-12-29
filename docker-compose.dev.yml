@@ -1,0 +1,9 @@
+services:
+  frontend:
+    ports: !override
+      - "8080:8080"
+
+  backend:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Transport__RequireHttps: "false"

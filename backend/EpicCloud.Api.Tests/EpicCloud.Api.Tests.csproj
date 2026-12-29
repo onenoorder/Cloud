@@ -1,0 +1,9 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\EpicCloud.Api\EpicCloud.Api.csproj" />
+    <ProjectReference Include="..\EpicCloud.Framework\EpicCloud.Framework.csproj" />
+  </ItemGroup>
+
+</Project>

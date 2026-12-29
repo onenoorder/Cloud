@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\EpicCloud.Domain.Contracts\EpicCloud.Domain.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Passwords\common-passwords.txt" LogicalName="EpicCloud.Domain.common-passwords.txt" />
+    <InternalsVisibleTo Include="EpicCloud.Domain.Tests" />
+  </ItemGroup>
+
+</Project>
+

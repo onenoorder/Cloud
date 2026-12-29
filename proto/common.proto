@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package epiccloud;
+
+option csharp_namespace = "EpicCloud.Api.Grpc";
+
+message Empty {}

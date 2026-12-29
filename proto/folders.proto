@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package epiccloud;
+
+import "common.proto";
+import "files.proto";
+
+option csharp_namespace = "EpicCloud.Api.Grpc";
+
+service FolderService {
+  rpc GetRoot (Empty) returns (Folder);
+  rpc ListFolder (ListFolderRequest) returns (FolderContent);
+  rpc CreateFolder (CreateFolderRequest) returns (Folder);
+  rpc RenameFolder (RenameFolderRequest) returns (Folder);
+  rpc MoveFolder (MoveFolderRequest) returns (Folder);
+  rpc DeleteFolder (DeleteFolderRequest) returns (Empty);
+}
+
+message Folder {
+  string id = 1;
+  string parent_id = 2;
+  string name = 3;
+  bool is_root = 4;
+}
+
+message FolderContent {
+  Folder folder = 1;
+  repeated Folder folders = 2;
+  repeated FileItem files = 3;
+}
+
+message ListFolderRequest {
+  string folder_id = 1;
+}
+
+message CreateFolderRequest {
+  string parent_id = 1;
+  string name = 2;
+}
+
+message RenameFolderRequest {
+  string folder_id = 1;
+  string new_name = 2;
+}
+
+message MoveFolderRequest {
+  string folder_id = 1;
+  string new_parent_id = 2;
+}
+
+message DeleteFolderRequest {
+  string folder_id = 1;
+}

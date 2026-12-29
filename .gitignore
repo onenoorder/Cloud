@@ -12,3 +12,4 @@ frontend/src/gen/
 *.db
 *.db-shm
 *.db-wal
+coverage.json

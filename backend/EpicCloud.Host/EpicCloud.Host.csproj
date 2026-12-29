@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\EpicCloud.Api\EpicCloud.Api.csproj" />
+    <ProjectReference Include="..\EpicCloud.Services\EpicCloud.Services.csproj" />
+    <ProjectReference Include="..\EpicCloud.Domain\EpicCloud.Domain.csproj" />
+    <ProjectReference Include="..\EpicCloud.Persistence\EpicCloud.Persistence.csproj" />
+    <ProjectReference Include="..\EpicCloud.Storage\EpicCloud.Storage.csproj" />
+    <ProjectReference Include="..\EpicCloud.Crypto\EpicCloud.Crypto.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+  </PropertyGroup>
+
+</Project>
+

@@ -1,0 +1,25 @@
+using EpicCloud.Domain.Contracts.Entities;
+using EpicCloud.Domain.Contracts.ValueObjects;
+
+namespace EpicCloud.Domain.Contracts.Repositories;
+
+/// <summary>Not-found and other rule violations are thrown as EpicCloudException subtypes.</summary>
+public interface IUserRepository
+{
+    /// <summary>Creates user, root folder record and the physical root directory; Conflict if the name exists.</summary>
+    Task<User> RegisterAsync(UserName userName, string passwordHash, CancellationToken cancellationToken);
+
+    Task<User?> FindByUserNameAsync(UserName userName, CancellationToken cancellationToken);
+
+    Task<User> GetByIdAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task UpdateAsync(User user, CancellationToken cancellationToken);
+
+    Task AddRefreshTokenAsync(RefreshToken token, CancellationToken cancellationToken);
+
+    Task<RefreshToken?> FindRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+    Task UpdateRefreshTokenAsync(RefreshToken token, CancellationToken cancellationToken);
+
+    Task RevokeAllRefreshTokensAsync(Guid userId, CancellationToken cancellationToken);
+}

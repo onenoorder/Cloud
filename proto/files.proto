@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package epiccloud;
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "EpicCloud.Api.Grpc";
+
+service FileService {
+  rpc StartUpload (StartUploadRequest) returns (UploadSession);
+  rpc UploadChunk (UploadChunkRequest) returns (UploadChunkResponse);
+  rpc CompleteUpload (CompleteUploadRequest) returns (FileItem);
+  rpc Download (DownloadRequest) returns (stream FileChunk);
+  rpc RenameFile (RenameFileRequest) returns (FileItem);
+  rpc MoveFile (MoveFileRequest) returns (FileItem);
+  rpc DeleteFile (DeleteFileRequest) returns (Empty);
+}
+
+message FileItem {
+  string id = 1;
+  string folder_id = 2;
+  string name = 3;
+  int64 size = 4;
+  string content_type = 5;
+  string sha3_256 = 6;
+  google.protobuf.Timestamp modified_at = 7;
+}
+
+message StartUploadRequest {
+  string folder_id = 1;
+  string name = 2;
+  int64 size = 3;
+  string content_type = 4;
+}
+
+message UploadSession {
+  string session_id = 1;
+  int32 chunk_size = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message UploadChunkRequest {
+  string session_id = 1;
+  int64 offset = 2;
+  bytes data = 3;
+}
+
+message UploadChunkResponse {
+  int64 received_bytes = 1;
+}
+
+message CompleteUploadRequest {
+  string session_id = 1;
+  string sha3_256 = 2;
+}
+
+message DownloadRequest {
+  string file_id = 1;
+}
+
+// The first chunk of a download also carries the file metadata.
+message FileChunk {
+  bytes data = 1;
+  FileItem file = 2;
+}
+
+message RenameFileRequest {
+  string file_id = 1;
+  string new_name = 2;
+}
+
+message MoveFileRequest {
+  string file_id = 1;
+  string new_folder_id = 2;
+}
+
+message DeleteFileRequest {
+  string file_id = 1;
+}

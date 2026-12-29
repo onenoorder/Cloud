@@ -265,7 +265,7 @@ flowchart TB
 - `EpicCloud.Framework` contains only **global interfaces, DTOs and exceptions**, with no implementations and no dependencies on other EpicCloud projects:
   - Service interfaces + DTOs: `IAuthService`, `IFolderService`, `IFileService`, `LoginDto`, `FolderDto`, `FileItemDto`, ...
   - Exceptions: `EpicCloudException` (base, with an `ErrorCode`) and `NotFoundException`, `ValidationException`, `UnauthenticatedException`, `PermissionDeniedException`, `ConflictException`, `QuotaExceededException`.
-  - Cross-cutting interfaces: `ICallerContext`, `IPasswordHasher`, `ITokenService`, `IMasterKeyProvider`, `IClock`.
+  - Cross-cutting interfaces: `ICallerContext`, `IPasswordHasher`, `ITokenService`, `IMasterKeyProvider`, `IClock`, `IContentHasher` (SHA3-256; implemented in Crypto, injected into Storage and Domain-side hashing).
 - `EpicCloud.Api` references only `Framework`, so it cannot use the Domain by accident.
 - `EpicCloud.Services` references `Framework` and `Domain.Contracts` (repository interfaces + domain entities), never Persistence, Storage or Crypto.
 - Persistence and Storage reference only `Domain.Contracts` (gateway interfaces + domain entities), and through it `Framework` for the exceptions.
@@ -636,6 +636,22 @@ EpicCloud/
 | 9 | Frontend | Blue MUI theme + layout, auth pages, folder browser, upload/download, PWA manifest + service worker |
 | 10 | Hardening | Architecture tests, isolation + path traversal tests, reverse proxy checklist (PQ-TLS, body size, buffering, forwarded headers), security headers, health checks, backup notes |
 | 11 | *(later)* Encryption at rest | SQLCipher (AES-256) for the database in Persistence; ML-KEM-1024 + AES-256-GCM encryption of stored files in Storage; migration of existing data |
+
+### Implementation status
+
+| Phases | Status | Notes |
+|---|---|---|
+| 1 Skeleton | Done | Solution, projects, `EpicCloud.Host` composition root, Vite React skeleton, Dockerfiles, `docker-compose.yml` + `docker-compose.dev.yml`. Create an (empty) `secrets/master_key` file before `docker compose up`: an empty secret makes the backend generate and store a key |
+| 2 Contract | Done | `/proto` (`common`, `auth`, `folders`, `files`), `buf.yaml` (BASIC lint). Backend generates server + client code through `Grpc.Tools`; the frontend generation is part of phase 9 |
+| 3-8 Backend | Done | Crypto, Domain (+ `Domain.Contracts` with entities/value objects/gateway and repository interfaces), Persistence (initial migration), Storage, Services (logging decorators), Api (interceptors, rate limiting, gRPC-Web) |
+| 9-10 | Open | Frontend features, hardening (security headers, reverse proxy checklist, backup notes) |
+
+Design decisions made during implementation:
+- Entities, value objects, gateway and repository **interfaces** live in `EpicCloud.Domain.Contracts`; `EpicCloud.Domain` holds the repository implementations and rules. Both are covered to 100% by `EpicCloud.Domain.Tests`.
+- Every mutation runs the database change inside an `ITransactionGateway` transaction and commits only after the disk step succeeded.
+- The `Transport:RequireHttps` setting is enforced by `RequireHttpsMiddleware` in the Host (`X-Forwarded-Proto`); `/health` is exempt.
+- `Api` generates gRPC client code as well as server code so integration tests can reuse it; `EpicCloud.IntegrationTests` runs the real Host with temp volumes.
+- A download stream starts with a metadata-only `FileChunk` (name, size, content type), followed by data chunks.
 
 ## 8. Testing strategy
 
