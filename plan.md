@@ -179,7 +179,7 @@ flowchart TB
     end
 
     subgraph ServiceLayer["Service layer – EpicCloud.Services"]
-        ISvc[["IAuthService · IFolderService · IFileService<br/>(EpicCloud.Services.Contracts)"]]
+        ISvc[["IAuthService · IFolderService · IFileService<br/>(EpicCloud.Framework)"]]
         SvcImpl["Service implementations<br/>logging · authorization checks · validation"]
     end
 
@@ -227,15 +227,16 @@ Rules:
 2. **Domain entities ≠ persistence entities.** `Domain.User` is mapped to/from `Persistence.UserRecord` inside the Persistence layer. EF Core attributes and navigation properties never leak into the Domain.
 3. **Gateways are defined by the Domain** (dependency inversion) and implemented by Persistence and Storage.
 4. **Repositories are defined in Domain contracts** and are the only entry point for the Service layer into the Domain.
-5. Data passed across boundaries uses layer-specific types: protobuf messages (API) → service DTOs (Services.Contracts) → domain entities / value objects (Domain) → persistence records (Persistence).
+5. Data passed across boundaries uses layer-specific types: protobuf messages (API) → service DTOs (Framework) → domain entities / value objects (Domain) → persistence records (Persistence).
+6. **Errors** are thrown as `EpicCloudException` subtypes (from `EpicCloud.Framework`) in every layer and mapped to gRPC status codes only in the gRPC-API layer.
 
 ### 3.2 Project structure and references
 
 ```mermaid
 flowchart TB
     Host["EpicCloud.Host<br/>(composition root, Program.cs, DI)"]
+    Fw["EpicCloud.Framework<br/>(global interfaces, DTOs, exceptions)"]
     Api["EpicCloud.Api"]
-    SvcC["EpicCloud.Services.Contracts"]
     Svc["EpicCloud.Services"]
     DomC["EpicCloud.Domain.Contracts"]
     Dom["EpicCloud.Domain"]
@@ -250,21 +251,27 @@ flowchart TB
     Host --> Sto
     Host --> Cry
 
-    Api --> SvcC
-    Svc --> SvcC
+    Api --> Fw
+    Svc --> Fw
     Svc --> DomC
     Dom --> DomC
     Per --> DomC
     Sto --> DomC
-    Svc --> Cry
+    DomC --> Fw
+    Cry --> Fw
 ```
 
 - `EpicCloud.Host` is the **only** project that knows all concrete implementations. It registers them in DI (`AddApi()`, `AddServices()`, `AddDomain()`, `AddPersistence()`, `AddStorage()`, `AddCrypto()`).
-- `EpicCloud.Api` references only `Services.Contracts`, so it cannot use the Domain by accident.
-- `EpicCloud.Services` references only `Domain.Contracts` (repository interfaces + domain entities), never Persistence or Storage.
-- Persistence and Storage reference only `Domain.Contracts` (gateway interfaces + domain entities).
-- `EpicCloud.Crypto` is a technical helper library (password hashing, token signing, key derivation). It is used only by Services (behind an `IPasswordHasher` / `ITokenService` interface). It is not a business layer. It will also be used by Storage and Persistence once encryption at rest is added.
-- Architecture tests (NetArchTest / ArchUnitNET) enforce these references and the "interfaces only" rule.
+- `EpicCloud.Framework` contains only **global interfaces, DTOs and exceptions**, with no implementations and no dependencies on other EpicCloud projects:
+  - Service interfaces + DTOs: `IAuthService`, `IFolderService`, `IFileService`, `LoginDto`, `FolderDto`, `FileItemDto`, ...
+  - Exceptions: `EpicCloudException` (base, with an `ErrorCode`) and `NotFoundException`, `ValidationException`, `UnauthenticatedException`, `PermissionDeniedException`, `ConflictException`, `QuotaExceededException`.
+  - Cross-cutting interfaces: `ICallerContext`, `IPasswordHasher`, `ITokenService`, `IMasterKeyProvider`, `IClock`.
+- `EpicCloud.Api` references only `Framework`, so it cannot use the Domain by accident.
+- `EpicCloud.Services` references `Framework` and `Domain.Contracts` (repository interfaces + domain entities), never Persistence, Storage or Crypto.
+- Persistence and Storage reference only `Domain.Contracts` (gateway interfaces + domain entities), and through it `Framework` for the exceptions.
+- `EpicCloud.Crypto` is a technical helper library that **implements** `IPasswordHasher`, `ITokenService` and `IMasterKeyProvider` from `Framework`. Services only use these interfaces, so no concrete Crypto class crosses a boundary. It will also be used by Storage and Persistence once encryption at rest is added.
+- `EpicCloud.Services.Contracts` is **removed**; its content moved to `EpicCloud.Framework`.
+- Architecture tests (NetArchTest / ArchUnitNET) enforce these references, the "interfaces only" rule, and that `Framework` contains no implementations. They also check that Persistence, Storage and Domain never use the service interfaces, even though they can see them through `Framework`.
 
 ### 3.3 Layer responsibilities
 
@@ -272,7 +279,7 @@ flowchart TB
 - Implements the generated gRPC base classes (`AuthService.AuthServiceBase`, ...).
 - Maps protobuf messages ↔ service DTOs.
 - Interceptor reads the bearer token and builds an `ICallerContext` (user id, roles) for the Service layer. It does **not** make authorization decisions.
-- Maps service exceptions to gRPC status codes (`Unauthenticated`, `PermissionDenied`, `NotFound`, `InvalidArgument`).
+- Maps `EpicCloudException` subtypes (from `EpicCloud.Framework`) to gRPC status codes: `NotFoundException` → `NotFound`, `ValidationException` → `InvalidArgument`, `UnauthenticatedException` → `Unauthenticated`, `PermissionDeniedException` → `PermissionDenied`, `ConflictException` → `AlreadyExists`, `QuotaExceededException` → `ResourceExhausted`, anything else → `Internal` (details only logged, not returned).
 - Enables gRPC-Web (`app.UseGrpcWeb()`), request size limits and rate limiting for `Login`.
 
 **Service layer (`EpicCloud.Services`)**
@@ -422,7 +429,7 @@ flowchart TB
 - A secret that exists but is invalid (wrong length or not Base64) stops startup. It is not silently replaced.
 - If a secret is configured later, it takes precedence over the stored key. Users then have to log in again, because existing tokens were signed with the old key.
 - If the `epiccloud-keys` volume is deleted, a new key is generated and users have to log in again. No data is lost, because the database and files are not encrypted with this key.
-- Implemented as `IMasterKeyProvider` in `EpicCloud.Crypto` and run by `EpicCloud.Host` before the gRPC endpoints start.
+- Implemented as `MasterKeyProvider` in `EpicCloud.Crypto` (interface `IMasterKeyProvider` in `EpicCloud.Framework`) and run by `EpicCloud.Host` before the gRPC endpoints start.
 - When encryption at rest is added (phase 11), the key becomes critical. The `epiccloud-keys` volume must then be backed up separately from the data volumes.
 
 - Passwords are only stored as Argon2id hashes and refresh tokens only as SHA3-256 hashes, so they are safe even though the database is not encrypted.
@@ -585,7 +592,7 @@ EpicCloud/
 │  ├─ Dockerfile
 │  ├─ EpicCloud.Host/
 │  ├─ EpicCloud.Api/
-│  ├─ EpicCloud.Services.Contracts/
+│  ├─ EpicCloud.Framework/
 │  ├─ EpicCloud.Services/
 │  ├─ EpicCloud.Domain.Contracts/
 │  ├─ EpicCloud.Domain/
@@ -618,7 +625,7 @@ EpicCloud/
 
 | # | Phase | Deliverables |
 |---|---|---|
-| 1 | Solution skeleton | Repo layout, .NET projects with correct references, Vite React app, Dockerfiles, `docker-compose.yml` + `docker-compose.dev.yml`, volumes, secret |
+| 1 | Solution skeleton | Repo layout, .NET projects with correct references, `EpicCloud.Framework` (service interfaces, DTOs, `EpicCloudException` hierarchy), Vite React app, Dockerfiles, `docker-compose.yml` + `docker-compose.dev.yml`, volumes, secret |
 | 2 | Contract | `/proto` files, code generation for backend + frontend, `buf lint` in CI |
 | 3 | Crypto | `EpicCloud.Crypto`: master key provider (secret → stored file → generate), Argon2id password hashing, HKDF key derivation, HMAC-SHA-512 tokens + unit tests |
 | 4 | Domain | Entities, value objects, rules (incl. file/folder name validation), repository + gateway interfaces, repositories + unit tests |
