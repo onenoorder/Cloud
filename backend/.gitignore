@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+coverage/
+coverage*.xml
+*.trx
+*.db
+*.db-shm
+*.db-wal
+appsettings.*.local.json
