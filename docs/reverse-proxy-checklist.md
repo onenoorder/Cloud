@@ -1,0 +1,173 @@
+# Reverse proxy checklist
+
+EpicCloud does **not** terminate TLS. An external reverse proxy must do it, and it is also where the quantum-resistant
+transport lives (see [plan.md](../plan.md) §1 and §4). The compose `frontend` service (nginx, port `8080`, plain HTTP) is the
+only entry point behind the proxy; it serves the PWA and forwards `/grpc/` to the backend.
+
+## Checklist
+
+- [ ] TLS **1.3 only**, hybrid key exchange **X25519MLKEM768** preferred, classic `X25519` as fallback.
+  Needs OpenSSL 3.5+ (nginx, HAProxy), Caddy 2.10+, or Traefik built with Go 1.24+.
+- [ ] Valid certificate (the PWA service worker only works over HTTPS).
+- [ ] HTTP on port 80 redirects to HTTPS.
+- [ ] `Strict-Transport-Security: max-age=31536000; includeSubDomains` sent by the proxy.
+- [ ] Request body limit **>= 16 MB** on `/grpc/` (default upload chunk is 8 MiB, max gRPC message 10 MiB).
+- [ ] **No response buffering** and no request buffering for `/grpc/` (downloads are server streams).
+- [ ] Long timeouts (read/send **1 h**) so large transfers are not cut.
+- [ ] `X-Forwarded-For` is **set to the real client address** (overwrite, never forward a client-supplied value) and
+  `X-Forwarded-Proto: https` is set. The backend refuses non-HTTPS requests (`Transport__RequireHttps=true`) and uses
+  the first `X-Forwarded-For` value for login rate limiting.
+- [ ] The frontend port (`127.0.0.1:8080` in `docker-compose.yml`) is reachable **only from the proxy**
+  (loopback, private network or firewall). Never publish it on a public interface.
+- [ ] The proxy does not add `Server`/version information and does not duplicate the application's security headers
+  (HSTS is the only header the proxy owns).
+- [ ] If the proxy runs on another machine over an untrusted network, also enable TLS between proxy and frontend.
+
+## nginx (OpenSSL 3.5+)
+
+```nginx
+server {
+  listen 80;
+  server_name cloud.example.com;
+  return 301 https://$host$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name cloud.example.com;
+  server_tokens off;
+
+  ssl_certificate     /etc/ssl/cloud.example.com/fullchain.pem;
+  ssl_certificate_key /etc/ssl/cloud.example.com/privkey.pem;
+  ssl_protocols       TLSv1.3;
+  ssl_ecdh_curve      X25519MLKEM768:X25519:secp384r1;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  client_max_body_size 16m;
+
+  location /grpc/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+    proxy_hide_header Strict-Transport-Security;  # avoid a duplicate of the header above
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+```
+
+`add_header` in a `location` drops inherited `add_header` lines; the example avoids that by only using it at server level.
+
+## Caddy (2.10+)
+
+```caddyfile
+cloud.example.com {
+  tls {
+    protocols tls1.3
+    curves x25519mlkem768 x25519 secp384r1
+  }
+
+  header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  request_body {
+    max_size 16MB
+  }
+
+  reverse_proxy 127.0.0.1:8080 {
+    flush_interval -1
+    transport http {
+      read_timeout 1h
+      write_timeout 1h
+    }
+  }
+}
+```
+
+Caddy redirects HTTP to HTTPS, requests certificates automatically, and sets `X-Forwarded-For`/`X-Forwarded-Proto`
+itself (it replaces client-supplied values unless `trusted_proxies` is configured). `flush_interval -1` disables response buffering.
+
+## Traefik (Go 1.24+ build)
+
+Go 1.24 enables X25519MLKEM768 by default; the options below only pin TLS 1.3 and the timeouts.
+
+```yaml
+# static configuration
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint: { to: websecure, scheme: https }
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts: { readTimeout: 1h, writeTimeout: 1h, idleTimeout: 2h }
+
+# dynamic configuration
+tls:
+  options:
+    default:
+      minVersion: VersionTLS13
+http:
+  routers:
+    epiccloud:
+      rule: Host(`cloud.example.com`)
+      entryPoints: [websecure]
+      service: epiccloud
+      tls: {}
+      middlewares: [hsts]
+  middlewares:
+    hsts:
+      headers:
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+  services:
+    epiccloud:
+      loadBalancer:
+        servers:
+          - url: http://127.0.0.1:8080
+```
+
+Do not add Traefik's `buffering` middleware (it would buffer streamed downloads). Traefik sets `X-Forwarded-*`
+itself; the frontend nginx already enforces `client_max_body_size 16m` on `/grpc/`.
+
+## Verification
+
+```bash
+# Negotiated group must be X25519MLKEM768 (OpenSSL 3.5+)
+openssl s_client -connect cloud.example.com:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "group|Protocol"
+
+# TLS 1.2 must be refused
+openssl s_client -connect cloud.example.com:443 -tls1_2 </dev/null 2>&1 | grep -iE "alert|error"
+
+# curl built with OpenSSL 3.5+
+curl -sv --curves X25519MLKEM768 https://cloud.example.com/ -o /dev/null 2>&1 | grep -iE "SSL connection|using"
+
+# Security headers on the site and on the API
+curl -sI https://cloud.example.com/ | grep -iE "strict-transport|content-security|x-frame|x-content-type|referrer|permissions|cache-control|^server"
+curl -si -X POST https://cloud.example.com/grpc/epiccloud.AuthService/Login -H "content-type: application/grpc-web+proto" | grep -iE "^HTTP|cache-control|strict-transport"
+
+# HTTP redirects, health endpoints answer
+curl -sI http://cloud.example.com/ | head -n 1
+curl -s https://cloud.example.com/health          # frontend: ok
+curl -s https://cloud.example.com/grpc/health/ready # backend: Healthy
+
+# The frontend port must not be reachable from other hosts (expect refused/timeout)
+curl -m 3 http://<docker-host-public-ip>:8080/health
+```
+
+Browsers: in Chrome/Edge/Firefox DevTools -> Security tab, the connection should show `X25519MLKEM768`.
+
+See also [operations.md](operations.md) and [backup-and-restore.md](backup-and-restore.md).

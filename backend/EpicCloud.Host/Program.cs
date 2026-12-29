@@ -8,10 +8,8 @@ using EpicCloud.Api.Mapping;
 using EpicCloud.Api.RateLimiting;
 using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
-using EpicCloud.Host;
+using EpicCloud.Host.Startup;
 
-WebApplication app = WebApplication.CreateBuilder(args).AddEpicCloud().Build().UseEpicCloud();
-await app.PrepareAsync();
-await app.RunAsync();
+return await HostEntryPoint.RunAsync(args);
 
 public partial class Program;

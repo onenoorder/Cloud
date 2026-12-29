@@ -9,11 +9,13 @@ using EpicCloud.Api.RateLimiting;
 using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
 using EpicCloud.Api.Grpc;
+using EpicCloud.IntegrationTests.Support;
 using Google.Protobuf;
 using Grpc.Core;
 
 namespace EpicCloud.IntegrationTests;
 
+[Collection(IntegrationCollection.Name)]
 public sealed class GrpcFlowTests : IClassFixture<EpicCloudFactory>
 {
     private static readonly byte[] Content = "hello epic cloud"u8.ToArray();

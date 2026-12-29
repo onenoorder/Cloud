@@ -13,13 +13,15 @@ namespace EpicCloud.Host;
 /// <summary>Rejects requests that did not arrive over HTTPS at the reverse proxy (X-Forwarded-Proto).</summary>
 public sealed class RequireHttpsMiddleware(RequestDelegate next, TransportOptions options)
 {
-    private const string HealthPath = "/health";
+    private static readonly PathString HealthPath = new("/health");
 
     public Task InvokeAsync(HttpContext context) =>
         IsAllowed(context) ? next(context) : Reject(context);
 
     private bool IsAllowed(HttpContext context) =>
-        !options.RequireHttps || context.Request.Path == HealthPath || IsForwardedAsHttps(context);
+        !options.RequireHttps || IsHealthProbe(context) || IsForwardedAsHttps(context);
+
+    private static bool IsHealthProbe(HttpContext context) => context.Request.Path.StartsWithSegments(HealthPath);
 
     private static bool IsForwardedAsHttps(HttpContext context) =>
         string.Equals(context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault(), "https", StringComparison.OrdinalIgnoreCase);

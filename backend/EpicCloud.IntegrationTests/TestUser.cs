@@ -10,6 +10,7 @@ using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
 using EpicCloud.Api.Grpc;
 using Grpc.Core;
+using Google.Protobuf;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -24,20 +25,44 @@ public sealed class TestUser
     {
         Folders = new FolderService.FolderServiceClient(channel);
         Files = new FileService.FileServiceClient(channel);
+        Account = new AuthService.AuthServiceClient(channel);
+        Session = auth;
         Headers = new Metadata { { "authorization", "Bearer " + auth.AccessToken } };
     }
+
+    public const string Password = "a-long-unique-passphrase-42";
 
     public FolderService.FolderServiceClient Folders { get; }
 
     public FileService.FileServiceClient Files { get; }
+
+    public AuthService.AuthServiceClient Account { get; }
+
+    public AuthResponse Session { get; }
 
     public Metadata Headers { get; }
 
     public static async Task<TestUser> RegisterAsync(GrpcChannel channel, string userName)
     {
         AuthService.AuthServiceClient auth = new AuthService.AuthServiceClient(channel);
-        AuthResponse response = await auth.RegisterAsync(new RegisterRequest { UserName = userName, Password = "a-long-unique-passphrase-42" });
+        AuthResponse response = await auth.RegisterAsync(new RegisterRequest { UserName = userName, Password = Password });
         return new TestUser(channel, response);
+    }
+
+    public async Task<Folder> RootAsync() => await Folders.GetRootAsync(new Empty(), Headers);
+
+    public async Task<FileItem> UploadAsync(string folderId, string name, byte[] content)
+    {
+        UploadSession session = await Files.StartUploadAsync(new StartUploadRequest { FolderId = folderId, Name = name, Size = content.Length, ContentType = "text/plain" }, Headers);
+        await Files.UploadChunkAsync(new UploadChunkRequest { SessionId = session.SessionId, Offset = 0, Data = ByteString.CopyFrom(content) }, Headers);
+        return await Files.CompleteUploadAsync(new CompleteUploadRequest { SessionId = session.SessionId, Sha3256 = Sha3(content) }, Headers);
+    }
+
+    public async Task<byte[]> DownloadAsync(string fileId)
+    {
+        using AsyncServerStreamingCall<FileChunk> call = Files.Download(new DownloadRequest { FileId = fileId }, Headers);
+        List<byte[]> chunks = await call.ResponseStream.ReadAllAsync().Select(chunk => chunk.Data.ToByteArray()).ToListAsync();
+        return chunks.SelectMany(chunk => chunk).ToArray();
     }
 
     public static string Sha3(byte[] data)

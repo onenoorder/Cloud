@@ -10,6 +10,8 @@ using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
 using EpicCloud.Api;
 using EpicCloud.Framework.Security;
+using EpicCloud.Host.Health;
+using EpicCloud.Host.Security;
 using EpicCloud.Persistence;
 
 namespace EpicCloud.Host;
@@ -18,11 +20,11 @@ public static class HostPipeline
 {
     public static WebApplication UseEpicCloud(this WebApplication app)
     {
+        app.UseMiddleware<SecurityHeadersMiddleware>();
         app.UseMiddleware<RequireHttpsMiddleware>();
         app.UseGrpcWeb(new GrpcWebOptions { DefaultEnabled = true });
         app.MapApi();
-        app.MapGet("/health", () => Results.Ok("healthy"));
-        return app.MapDevelopmentTools();
+        return app.MapEpicCloudHealth().MapDevelopmentTools();
     }
 
     public static async Task PrepareAsync(this WebApplication app, CancellationToken cancellationToken = default)

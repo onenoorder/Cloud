@@ -94,7 +94,7 @@ flowchart LR
 
 | Setting | Production | Local development |
 |---|---|---|
-| Compose files | `docker-compose.yml` | `docker-compose.yml` + `docker-compose.dev.yml` (`docker compose -f docker-compose.yml -f docker-compose.dev.yml up`) |
+| Compose files | `docker-compose.yml` | `docker-compose.dev.yml` (`docker compose -f docker-compose.dev.yml up --build`) |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` |
 | Transport | HTTPS with PQ hybrid TLS via the reverse proxy | Plain HTTP on `localhost`, no proxy, no certificates |
 | `Transport:RequireHttps` (backend) | `true` – requests whose `X-Forwarded-Proto` is not `https` are rejected | `false` |
@@ -614,7 +614,7 @@ EpicCloud/
 │  ├─ nginx.conf
 │  └─ Dockerfile
 ├─ docker-compose.yml             # production (behind the reverse proxy, PQ-TLS)
-├─ docker-compose.dev.yml         # local development override (plain HTTP on localhost)
+├─ docker-compose.dev.yml         # standalone local development (plain HTTP on localhost)
 ├─ secrets/                       # git-ignored, optional master_key (generated at startup when empty)
 └─ plan.md
 ```
@@ -644,12 +644,15 @@ EpicCloud/
 | 1 Skeleton | Done | Solution, projects, `EpicCloud.Host` composition root, Vite React skeleton, Dockerfiles, `docker-compose.yml` + `docker-compose.dev.yml`. Create an (empty) `secrets/master_key` file before `docker compose up`: an empty secret makes the backend generate and store a key |
 | 2 Contract | Done | `/proto` (`common`, `auth`, `folders`, `files`), `buf.yaml` (BASIC lint). Backend generates server + client code through `Grpc.Tools`; the frontend generation is part of phase 9 |
 | 3-8 Backend | Done | Crypto, Domain (+ `Domain.Contracts` with entities/value objects/gateway and repository interfaces), Persistence (initial migration), Storage, Services (logging decorators), Api (interceptors, rate limiting, gRPC-Web) |
-| 9-10 | Open | Frontend features, hardening (security headers, reverse proxy checklist, backup notes) |
+| 9 Frontend | Open | Frontend features (blue MUI theme, auth pages, folder browser, upload/download, PWA); owned by the frontend work stream |
+| 10 Hardening | Done | `SecurityHeadersMiddleware` (CSP, nosniff, DENY, Referrer/Permissions-Policy, COOP, no-store, HSTS when `RequireHttps`), no `Server` header, `/health` + `/health/ready` (database + storage writable), `dotnet EpicCloud.Host.dll --healthcheck`, hardened compose (read-only, `cap_drop: ALL`, non-root backend), nginx headers/caching/gzip, architecture tests (Framework contracts, composition root, service interface isolation), integration tests for user isolation, path traversal, rate limit, lockout, tokens, headers, health and master key startup |
+
+Docs: [reverse proxy checklist](docs/reverse-proxy-checklist.md) (PQ-TLS, nginx/Caddy/Traefik examples, verification), [backup and restore](docs/backup-and-restore.md), [operations](docs/operations.md) (compose, secrets, health, upgrade).
 
 Design decisions made during implementation:
 - Entities, value objects, gateway and repository **interfaces** live in `EpicCloud.Domain.Contracts`; `EpicCloud.Domain` holds the repository implementations and rules. Both are covered to 100% by `EpicCloud.Domain.Tests`.
 - Every mutation runs the database change inside an `ITransactionGateway` transaction and commits only after the disk step succeeded.
-- The `Transport:RequireHttps` setting is enforced by `RequireHttpsMiddleware` in the Host (`X-Forwarded-Proto`); `/health` is exempt.
+- The `Transport:RequireHttps` setting is enforced by `RequireHttpsMiddleware` in the Host (`X-Forwarded-Proto`); `/health` and `/health/ready` are exempt.
 - `Api` generates gRPC client code as well as server code so integration tests can reuse it; `EpicCloud.IntegrationTests` runs the real Host with temp volumes.
 - A download stream starts with a metadata-only `FileChunk` (name, size, content type), followed by data chunks.
 

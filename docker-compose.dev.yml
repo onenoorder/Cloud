@@ -1,9 +1,38 @@
 services:
   frontend:
-    ports: !override
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: epiccloud-frontend
+    ports:
       - "8080:8080"
+    depends_on:
+      - backend
+    restart: unless-stopped
 
   backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: epiccloud-backend
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Transport__RequireHttps: "false"
+    volumes:
+      - epiccloud-db:/data/db
+      - epiccloud-files:/data/files
+      - epiccloud-keys:/data/keys
+    secrets:
+      - master_key
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+volumes:
+  epiccloud-db:
+  epiccloud-files:
+  epiccloud-keys:
+
+secrets:
+  master_key:
+    file: ./secrets/master_key

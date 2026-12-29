@@ -1,5 +1,21 @@
+x-hardening: &hardening
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  tmpfs:
+    - /tmp
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   frontend:
+    <<: *hardening
     build:
       context: .
       dockerfile: frontend/Dockerfile
@@ -7,10 +23,26 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
-      - backend
-    restart: unless-stopped
+      backend:
+        condition: service_healthy
+    # nginx starts as root and drops to its worker user, which needs these three capabilities.
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /run
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   backend:
+    <<: *hardening
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -26,7 +58,12 @@ services:
       - master_key
     expose:
       - "8080"
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "dotnet", "EpicCloud.Host.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
 
 volumes:
   epiccloud-db:

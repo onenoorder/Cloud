@@ -1,15 +1,25 @@
-import CssBaseline from '@mui/material/CssBaseline';
-import { ThemeProvider } from '@mui/material/styles';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
-import { theme } from './theme/theme';
+import { AppProviders } from './AppProviders';
+import { ApiServicesFactory } from './api/ApiServicesFactory';
+import { SessionStorageRefreshTokenStore } from './api/TokenStore';
+import { createQueryClient } from './state/createQueryClient';
+
+const services = new ApiServicesFactory({
+  baseUrl: '/grpc',
+  refreshStore: new SessionStorageRefreshTokenStore(window.sessionStorage),
+  document,
+  createId: () => crypto.randomUUID(),
+}).create();
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      <App />
-    </ThemeProvider>
+    <AppProviders services={services} queryClient={createQueryClient()}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </AppProviders>
   </StrictMode>,
 );

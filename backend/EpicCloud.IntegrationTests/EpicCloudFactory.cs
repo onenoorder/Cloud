@@ -1,56 +1,82 @@
-using EpicCloud.Persistence.Configurations;
-using EpicCloud.Persistence.Gateways;
-using EpicCloud.Persistence.Infrastructure;
-using EpicCloud.Persistence.Mappers;
-using EpicCloud.Persistence.Records;
-using EpicCloud.Api.Errors;
-using EpicCloud.Api.Mapping;
-using EpicCloud.Api.RateLimiting;
-using EpicCloud.Api.Security;
-using EpicCloud.Api.Services;
-using EpicCloud.Api.Grpc;
-using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
-using Org.BouncyCastle.Crypto.Digests;
 
 namespace EpicCloud.IntegrationTests;
 
-public sealed class EpicCloudFactory : WebApplicationFactory<Program>
+/// <summary>
+/// Runs the real Host against a temp data directory. Settings travel as environment variables because options are read
+/// while the builder is created; the previous values are restored on dispose. Test classes run serially (one xunit collection).
+/// </summary>
+public class EpicCloudFactory : WebApplicationFactory<Program>
 {
     private readonly string _dataRoot = Path.Combine(Path.GetTempPath(), "epiccloud-it-" + Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, string?> _previousEnvironment = [];
 
-    public EpicCloudFactory() => ApplySettingsAsEnvironment();
+    public EpicCloudFactory() : this(new Dictionary<string, string?>())
+    {
+    }
+
+    protected EpicCloudFactory(IReadOnlyDictionary<string, string?> overrides, string? masterKeySecret = null)
+    {
+        WriteSecret(masterKeySecret);
+        ApplySettingsAsEnvironment(overrides);
+    }
 
     public string FilesRoot => Path.Combine(_dataRoot, "files");
+
+    public string KeyFilePath => Path.Combine(_dataRoot, "keys", "master.key");
+
+    private string SecretPath => Path.Combine(_dataRoot, "no-secret");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development");
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        RestoreEnvironment();
         DeleteDataRoot();
     }
 
     public GrpcChannel CreateGrpcChannel() =>
         GrpcChannel.ForAddress(Server.BaseAddress, new GrpcChannelOptions { HttpClient = CreateClient() });
 
-    // Options are read while the builder is created, so settings must exist before the host is built.
-    private void ApplySettingsAsEnvironment() =>
-        Settings().ToList().ForEach(setting => Environment.SetEnvironmentVariable(setting.Key.Replace(":", "__"), setting.Value));
-
-    private Dictionary<string, string?> Settings() => new()
+    private void WriteSecret(string? content)
     {
-        ["Transport:RequireHttps"] = "false",
-        ["Crypto:SecretPath"] = Path.Combine(_dataRoot, "no-secret"),
-        ["Crypto:KeyFilePath"] = Path.Combine(_dataRoot, "keys", "master.key"),
-        ["Crypto:Argon2:MemoryKiB"] = "1024",
-        ["Crypto:Argon2:Iterations"] = "1",
-        ["Persistence:DatabasePath"] = Path.Combine(_dataRoot, "db", "epiccloud.db"),
-        ["Storage:RootPath"] = FilesRoot,
-    };
+        if (content is not null)
+        {
+            Directory.CreateDirectory(_dataRoot);
+            File.WriteAllText(SecretPath, content);
+        }
+    }
+
+    private void ApplySettingsAsEnvironment(IReadOnlyDictionary<string, string?> overrides) =>
+        Settings(overrides).ToList().ForEach(setting => SetEnvironment(setting.Key.Replace(":", "__"), setting.Value));
+
+    private void SetEnvironment(string name, string? value)
+    {
+        _previousEnvironment.TryAdd(name, Environment.GetEnvironmentVariable(name));
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    private void RestoreEnvironment() =>
+        _previousEnvironment.ToList().ForEach(entry => Environment.SetEnvironmentVariable(entry.Key, entry.Value));
+
+    private Dictionary<string, string?> Settings(IReadOnlyDictionary<string, string?> overrides)
+    {
+        Dictionary<string, string?> settings = new()
+        {
+            ["Transport:RequireHttps"] = "false",
+            ["Crypto:SecretPath"] = SecretPath,
+            ["Crypto:KeyFilePath"] = KeyFilePath,
+            ["Crypto:Argon2:MemoryKiB"] = "1024",
+            ["Crypto:Argon2:Iterations"] = "1",
+            ["Persistence:DatabasePath"] = Path.Combine(_dataRoot, "db", "epiccloud.db"),
+            ["Storage:RootPath"] = FilesRoot,
+        };
+        overrides.ToList().ForEach(entry => settings[entry.Key] = entry.Value);
+        return settings;
+    }
 
     private void DeleteDataRoot()
     {

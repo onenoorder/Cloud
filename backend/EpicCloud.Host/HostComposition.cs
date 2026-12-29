@@ -12,6 +12,7 @@ using EpicCloud.Api;
 using EpicCloud.Crypto;
 using EpicCloud.Domain;
 using EpicCloud.Domain.Contracts;
+using EpicCloud.Host.Health;
 using EpicCloud.Persistence;
 using EpicCloud.Services;
 using EpicCloud.Storage;
@@ -24,9 +25,20 @@ public static class HostComposition
     {
         builder.Services.AddSingleton(DomainOptionsFrom(builder.Configuration));
         builder.Services.AddSingleton(TransportOptionsFrom(builder.Configuration));
-        builder.Services.AddCrypto(builder.Configuration).AddDomain().AddPersistence(builder.Configuration);
-        builder.Services.AddStorage(builder.Configuration).AddServices().AddApi(builder.Configuration);
-        return builder.AddDevelopmentTools();
+        builder.Services.AddEpicCloudLayers(builder.Configuration).AddEpicCloudHealthChecks();
+        return builder.HideServerHeader().AddDevelopmentTools();
+    }
+
+    private static IServiceCollection AddEpicCloudLayers(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddCrypto(configuration).AddDomain().AddPersistence(configuration);
+        return services.AddStorage(configuration).AddServices().AddApi(configuration);
+    }
+
+    private static WebApplicationBuilder HideServerHeader(this WebApplicationBuilder builder)
+    {
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
+        return builder;
     }
 
     private static WebApplicationBuilder AddDevelopmentTools(this WebApplicationBuilder builder)

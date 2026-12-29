@@ -13,3 +13,5 @@ frontend/src/gen/
 *.db-shm
 *.db-wal
 coverage.json
+certs/*
+!certs/.gitkeep
