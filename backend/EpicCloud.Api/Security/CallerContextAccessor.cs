@@ -14,7 +14,7 @@ public sealed class CallerContextAccessor : ICallerContextAccessor
     public ICallerContext Get(ServerCallContext context)
     {
         bool found = context.UserState.TryGetValue(UserStateKey, out object? value);
-        return found && value is ICallerContext caller ? caller : CallerContext.Anonymous;
+        return found && value is ICallerContext caller ? caller : CallerContext.Anonymous(false);
     }
 
     public void Set(ServerCallContext context, ICallerContext caller) =>

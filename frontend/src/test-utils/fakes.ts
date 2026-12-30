@@ -1,8 +1,9 @@
 import { vi } from 'vitest';
 import type { Mocked } from 'vitest';
-import type { AuthApi, FileApi, FolderApi } from '../api/contracts';
-import type { AuthSession, FileItemModel, FolderContents, FolderModel } from '../api/models';
+import type { AdminApi, AuthApi, FileApi, FolderApi } from '../api/contracts';
+import type { AuthSession, CurrentUserModel, FileItemModel, FolderContents, FolderModel, UserSummaryModel } from '../api/models';
 import type { UploadProgress, UploadService } from '../api/upload/uploadTypes';
+import type { UploadEntry } from '../hooks/useUploadEntry';
 
 export const mockAuthApi = (): Mocked<AuthApi> => ({
   login: vi.fn(),
@@ -10,12 +11,21 @@ export const mockAuthApi = (): Mocked<AuthApi> => ({
   refreshToken: vi.fn(),
   logout: vi.fn(),
   changePassword: vi.fn(),
+  getCurrentUser: vi.fn(),
+});
+
+export const mockAdminApi = (): Mocked<AdminApi> => ({
+  listUsers: vi.fn(),
+  setStorageAccess: vi.fn(),
+  setQuota: vi.fn(),
+  deleteUser: vi.fn(),
 });
 
 export const mockFolderApi = (): Mocked<FolderApi> => ({
   getRoot: vi.fn(),
   list: vi.fn(),
   create: vi.fn(),
+  ensurePath: vi.fn(),
   rename: vi.fn(),
   move: vi.fn(),
   remove: vi.fn(),
@@ -71,3 +81,30 @@ export const aSession = (overrides: Partial<AuthSession> = {}): AuthSession => (
   userName: 'alice',
   ...overrides,
 });
+
+export const aCurrentUser = (overrides: Partial<CurrentUserModel> = {}): CurrentUserModel => ({
+  userName: 'alice',
+  role: 'user',
+  storageApproved: true,
+  mustChangePassword: false,
+  ...overrides,
+});
+
+export const aUserSummary = (overrides: Partial<UserSummaryModel> = {}): UserSummaryModel => ({
+  id: 'user-1',
+  userName: 'bob',
+  storageApproved: false,
+  usedBytes: 1024,
+  quotaBytes: 1024 * 1024,
+  createdAt: new Date('2025-03-04T05:06:07Z'),
+  ...overrides,
+});
+
+export const anUploadEntry = (overrides: Partial<UploadEntry> = {}): Mocked<UploadEntry> => ({
+  enabled: true,
+  folderSupported: false,
+  addFiles: vi.fn(),
+  addFolderFiles: vi.fn(),
+  addDrop: vi.fn(),
+  ...overrides,
+}) as Mocked<UploadEntry>;

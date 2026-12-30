@@ -108,4 +108,22 @@ public sealed class SessionGatewayTests : IDisposable
         // Assert
         (await gateways.Sessions.FindAsync(user.Id, session.Id, default)).Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task ListIdsByOwnerAsync_SessionsOfTwoOwners_ReturnsOnlyOwnIds()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        (User? first, Folder? firstRoot) = await gateways.SeedOwnerAsync("alice");
+        (User? second, Folder? secondRoot) = await gateways.SeedOwnerAsync("bob");
+        UploadSession own = TestData.NewSession(first.Id, firstRoot.Id);
+        await gateways.Sessions.AddAsync(own, default);
+        await gateways.Sessions.AddAsync(TestData.NewSession(second.Id, secondRoot.Id), default);
+
+        // Act
+        IReadOnlyList<Guid> result = await gateways.Sessions.ListIdsByOwnerAsync(first.Id, default);
+
+        // Assert
+        result.Should().Equal(own.Id);
+    }
 }

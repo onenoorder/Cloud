@@ -57,4 +57,45 @@ public class UserRegistrarTests
         await act.Should().ThrowAsync<StorageException>();
         await context.Transaction.DidNotReceive().CommitAsync(Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task RegisterAsync_NewName_CreatesUnapprovedUser()
+    {
+        // Arrange
+
+        // Act
+        User result = await context.Registrar.RegisterAsync(userName, "hash", token);
+
+        // Assert
+        result.StorageApproved.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RegisterAdminAsync_NewName_StoresAdminWithoutRootFolderOrDisk()
+    {
+        // Arrange
+
+        // Act
+        User result = await context.Registrar.RegisterAdminAsync(UserName.Create("admin"), "hash", token);
+
+        // Assert
+        result.IsAdmin.Should().BeTrue();
+        await context.Users.Received(1).AddAsync(result, token);
+        await context.Folders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+        await context.Storage.DidNotReceiveWithAnyArgs().CreateUserRootAsync(default, default);
+    }
+
+    [Fact]
+    public async Task RegisterAdminAsync_NameTaken_ThrowsConflictWithoutChanges()
+    {
+        // Arrange
+        context.Users.FindByUserNameAsync(UserName.Create("admin"), token).Returns(new UserBuilder().Build());
+
+        // Act
+        Func<Task> act = () => context.Registrar.RegisterAdminAsync(UserName.Create("admin"), "hash", token);
+
+        // Assert
+        await act.Should().ThrowAsync<ConflictException>();
+        await context.Users.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 }

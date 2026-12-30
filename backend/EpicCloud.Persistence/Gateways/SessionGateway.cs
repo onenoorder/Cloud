@@ -22,4 +22,7 @@ public sealed class SessionGateway(EpicCloudDbContext context, IDatabaseGuard gu
 
     public Task DeleteAsync(Guid ownerId, Guid sessionId, CancellationToken cancellationToken) =>
         DeleteWhereAsync(session => session.OwnerId == ownerId && session.Id == sessionId, cancellationToken);
+
+    public Task<IReadOnlyList<Guid>> ListIdsByOwnerAsync(Guid ownerId, CancellationToken cancellationToken) =>
+        RunAsync<IReadOnlyList<Guid>>(async () => await Records.Where(session => session.OwnerId == ownerId).Select(session => session.Id).ToListAsync(cancellationToken));
 }

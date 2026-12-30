@@ -10,8 +10,11 @@ using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
 namespace EpicCloud.Host;
 
-/// <summary>Rejects requests that did not arrive over HTTPS at the reverse proxy (X-Forwarded-Proto).</summary>
-public sealed class RequireHttpsMiddleware(RequestDelegate next, TransportOptions options)
+/// <summary>
+/// Rejects requests that did not arrive over HTTPS at the reverse proxy (X-Forwarded-Proto).
+/// Local requests (plan.md §10.2, e.g. http://localhost:8080 on the docker host) never passed a proxy and are exempt.
+/// </summary>
+public sealed class RequireHttpsMiddleware(RequestDelegate next, TransportOptions options, ILocalRequestDetector localRequests)
 {
     private static readonly PathString HealthPath = new("/health");
 
@@ -19,7 +22,7 @@ public sealed class RequireHttpsMiddleware(RequestDelegate next, TransportOption
         IsAllowed(context) ? next(context) : Reject(context);
 
     private bool IsAllowed(HttpContext context) =>
-        !options.RequireHttps || IsHealthProbe(context) || IsForwardedAsHttps(context);
+        !options.RequireHttps || IsHealthProbe(context) || IsForwardedAsHttps(context) || localRequests.IsLocal(context);
 
     private static bool IsHealthProbe(HttpContext context) => context.Request.Path.StartsWithSegments(HealthPath);
 

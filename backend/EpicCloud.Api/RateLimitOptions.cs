@@ -11,6 +11,8 @@ public sealed class RateLimitOptions
 
     public int LoginAttempts { get; set; } = 10;
 
+    public int AdminCalls { get; set; } = 60;
+
     public int WindowSeconds { get; set; } = 60;
 
     public TimeSpan Window => TimeSpan.FromSeconds(WindowSeconds);

@@ -12,18 +12,20 @@ public sealed class FixedWindowLoginRateLimiter(IOptions<ApiOptions> options, Ti
     private readonly Dictionary<string, Window> _windows = [];
     private DateTimeOffset _nextCleanup = DateTimeOffset.MinValue;
 
-    public bool TryAcquire(string key)
+    public bool TryAcquire(string key) => TryAcquire(key, options.Value.RateLimit.LoginAttempts);
+
+    public bool TryAcquire(string key, int limit)
     {
-        lock (_gate) { return Acquire(key); }
+        lock (_gate) { return Acquire(key, limit); }
     }
 
-    private bool Acquire(string key)
+    private bool Acquire(string key, int limit)
     {
         DateTimeOffset now = time.GetUtcNow();
         PurgeWhenDue(now);
         Window window = GetOrStartWindow(key, now);
         window.Count++;
-        return window.Count <= options.Value.RateLimit.LoginAttempts;
+        return window.Count <= limit;
     }
 
     private Window GetOrStartWindow(string key, DateTimeOffset now)

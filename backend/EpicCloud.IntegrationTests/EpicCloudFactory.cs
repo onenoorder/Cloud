@@ -38,8 +38,9 @@ public class EpicCloudFactory : WebApplicationFactory<Program>
         DeleteDataRoot();
     }
 
-    public GrpcChannel CreateGrpcChannel() =>
-        GrpcChannel.ForAddress(Server.BaseAddress, new GrpcChannelOptions { HttpClient = CreateClient() });
+    /// <summary>The host name becomes the Host header of every call; "localhost" counts as a local request.</summary>
+    public GrpcChannel CreateGrpcChannel(string host = "localhost") =>
+        GrpcChannel.ForAddress($"http://{host}", new GrpcChannelOptions { HttpClient = CreateClient() });
 
     private void WriteSecret(string? content)
     {
@@ -67,6 +68,7 @@ public class EpicCloudFactory : WebApplicationFactory<Program>
         Dictionary<string, string?> settings = new()
         {
             ["Transport:RequireHttps"] = "false",
+            ["Api:RateLimit:AdminCalls"] = "100000",
             ["Crypto:SecretPath"] = SecretPath,
             ["Crypto:KeyFilePath"] = KeyFilePath,
             ["Crypto:Argon2:MemoryKiB"] = "1024",

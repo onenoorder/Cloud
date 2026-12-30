@@ -5,7 +5,16 @@ public static class HostEntryPoint
     private static readonly TimeSpan HealthCheckTimeout = TimeSpan.FromSeconds(5);
 
     public static Task<int> RunAsync(string[] args) =>
-        HealthCheckCommand.IsRequested(args) ? RunHealthCheckAsync() : RunServerAsync(args);
+        HealthCheckCommand.IsRequested(args) ? RunHealthCheckAsync()
+        : ResetAdminPasswordCommand.IsRequested(args) ? RunResetAdminPasswordAsync(args)
+        : RunServerAsync(args);
+
+    private static async Task<int> RunResetAdminPasswordAsync(string[] args)
+    {
+        WebApplication app = WebApplication.CreateBuilder(args).AddEpicCloud().Build();
+        await app.MigrateDatabaseAsync(CancellationToken.None);
+        return await new ResetAdminPasswordCommand(app.Services).RunAsync(CancellationToken.None);
+    }
 
     private static async Task<int> RunHealthCheckAsync()
     {

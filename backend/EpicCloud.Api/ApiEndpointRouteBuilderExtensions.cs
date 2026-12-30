@@ -16,6 +16,7 @@ public static class ApiEndpointRouteBuilderExtensions
         endpoints.MapGrpcService<AuthGrpcService>().EnableGrpcWeb();
         endpoints.MapGrpcService<FolderGrpcService>().EnableGrpcWeb();
         endpoints.MapGrpcService<FileGrpcService>().EnableGrpcWeb();
+        endpoints.MapGrpcService<AdminGrpcService>().EnableGrpcWeb();
         return endpoints;
     }
 }

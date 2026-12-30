@@ -9,10 +9,10 @@ namespace EpicCloud.Services.Auth;
 
 public sealed class LoginAuthenticator(IUserRepository users, IPasswordHasher hasher, ILoginTimingEqualizer equalizer, IClock clock) : ILoginAuthenticator
 {
-    public async Task<User> AuthenticateAsync(LoginDto request, CancellationToken cancellationToken)
+    public async Task<User> AuthenticateAsync(LoginDto request, bool isLocalRequest, CancellationToken cancellationToken)
     {
         User? user = await FindUserAsync(request.UserName, cancellationToken);
-        LoginOutcome outcome = Evaluate(user, VerifyPassword(user, request.Password));
+        LoginOutcome outcome = Evaluate(user, isLocalRequest, VerifyPassword(user, isLocalRequest, request.Password));
         await RecordAsync(user, outcome, cancellationToken);
         return outcome == LoginOutcome.Success ? user! : throw AuthFailures.InvalidCredentials();
     }
@@ -38,11 +38,14 @@ public sealed class LoginAuthenticator(IUserRepository users, IPasswordHasher ha
         return result;
     }
 
-    private bool VerifyPassword(User? user, string password) =>
-        user is null ? equalizer.VerifyAgainstDummy(password) : hasher.Verify(password, user.PasswordHash);
+    private bool VerifyPassword(User? user, bool isLocalRequest, string password) =>
+        user is null || IsRemoteAdmin(user, isLocalRequest) ? equalizer.VerifyAgainstDummy(password) : hasher.Verify(password, user.PasswordHash);
 
-    private LoginOutcome Evaluate(User? user, bool passwordValid) =>
+    private static bool IsRemoteAdmin(User user, bool isLocalRequest) => user.IsAdmin && !isLocalRequest;
+
+    private LoginOutcome Evaluate(User? user, bool isLocalRequest, bool passwordValid) =>
         user is null ? LoginOutcome.UnknownUser
+        : IsRemoteAdmin(user, isLocalRequest) ? LoginOutcome.RemoteAdmin
         : user.IsLockedOut(clock.UtcNow) ? LoginOutcome.LockedOut
         : passwordValid ? LoginOutcome.Success
         : LoginOutcome.WrongPassword;

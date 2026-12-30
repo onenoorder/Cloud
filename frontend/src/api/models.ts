@@ -28,6 +28,24 @@ export interface AuthSession {
   readonly userName: string;
 }
 
+export type UserRole = 'user' | 'admin';
+
+export interface CurrentUserModel {
+  readonly userName: string;
+  readonly role: UserRole;
+  readonly storageApproved: boolean;
+  readonly mustChangePassword: boolean;
+}
+
+export interface UserSummaryModel {
+  readonly id: string;
+  readonly userName: string;
+  readonly storageApproved: boolean;
+  readonly usedBytes: number;
+  readonly quotaBytes: number;
+  readonly createdAt: Date | null;
+}
+
 export interface UploadSessionModel {
   readonly sessionId: string;
   readonly chunkSize: number;

@@ -111,4 +111,35 @@ public sealed class ExceptionMappingTests
         // Assert
         (await act.Should().ThrowAsync<RpcException>()).Which.StatusCode.Should().Be(StatusCode.NotFound);
     }
+
+    [Theory]
+    [InlineData(PermissionDeniedException.StorageNotApprovedCode)]
+    [InlineData(PermissionDeniedException.AdminPasswordChangeRequiredCode)]
+    public async Task UnaryServerHandler_PermissionDeniedWithReason_ExposesReasonInErrorCodeTrailer(string code)
+    {
+        // Arrange
+        FakeServerCallContext context = FakeServerCallContext.Create();
+        PermissionDeniedException exception = new PermissionDeniedException(code, "reason");
+
+        // Act
+        Func<Task<string>> act = () => _sut.UnaryServerHandler<string, string>("r", context, (_, _) => throw exception);
+
+        // Assert
+        RpcException error = (await act.Should().ThrowAsync<RpcException>()).Which;
+        error.StatusCode.Should().Be(StatusCode.PermissionDenied);
+        error.Trailers.GetValue(ExceptionStatusMapper.ErrorCodeTrailer).Should().Be(code);
+    }
+
+    [Fact]
+    public async Task UnaryServerHandler_InternalException_AddsNoErrorCodeTrailer()
+    {
+        // Arrange
+        FakeServerCallContext context = FakeServerCallContext.Create();
+
+        // Act
+        Func<Task<string>> act = () => _sut.UnaryServerHandler<string, string>("r", context, (_, _) => throw new StorageException("disk"));
+
+        // Assert
+        (await act.Should().ThrowAsync<RpcException>()).Which.Trailers.Should().BeEmpty();
+    }
 }

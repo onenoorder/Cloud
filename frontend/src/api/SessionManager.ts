@@ -1,6 +1,6 @@
 import type { Unsubscribe } from './Subject';
 import type { AuthApi } from './contracts';
-import type { AuthSession } from './models';
+import type { AuthSession, CurrentUserModel } from './models';
 import type { SessionRefresher } from './TokenRefresher';
 import { TokenStore } from './TokenStore';
 
@@ -35,6 +35,10 @@ export class SessionManager {
 
   changePassword(currentPassword: string, newPassword: string): Promise<void> {
     return this.securedAuth.changePassword(currentPassword, newPassword);
+  }
+
+  getCurrentUser(): Promise<CurrentUserModel> {
+    return this.securedAuth.getCurrentUser();
   }
 
   onSessionEnded(listener: () => void): Unsubscribe {

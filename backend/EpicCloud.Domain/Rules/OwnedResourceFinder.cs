@@ -14,7 +14,7 @@ internal sealed class OwnedResourceFinder(IUserGateway users, IFolderGateway fol
         Require(await folders.FindAsync(ownerId, folderId, cancellationToken), "Folder not found.");
 
     public async Task<Folder> GetRootFolderAsync(Guid ownerId, CancellationToken cancellationToken) =>
-        await GetFolderAsync(ownerId, (await GetUserAsync(ownerId, cancellationToken)).RootFolderId, cancellationToken);
+        await GetFolderAsync(ownerId, (await GetUserAsync(ownerId, cancellationToken)).RequireRootFolderId(), cancellationToken);
 
     public async Task<FileItem> GetFileAsync(Guid ownerId, Guid fileId, CancellationToken cancellationToken) =>
         Require(await files.FindAsync(ownerId, fileId, cancellationToken), "File not found.");

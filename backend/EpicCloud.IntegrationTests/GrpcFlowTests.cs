@@ -27,7 +27,7 @@ public sealed class GrpcFlowTests : IClassFixture<EpicCloudFactory>
     public async Task UploadAndDownload_RealFileName_StoredOnDiskAndReadBack()
     {
         // Arrange
-        TestUser user = await TestUser.RegisterAsync(_factory.CreateGrpcChannel(), "alice");
+        TestUser user = await TestUser.RegisterApprovedAsync(_factory, "alice");
         Folder root = await user.Folders.GetRootAsync(new Empty(), user.Headers);
         Folder folder = await user.Folders.CreateFolderAsync(new CreateFolderRequest { ParentId = root.Id, Name = "Documents" }, user.Headers);
 
@@ -44,8 +44,8 @@ public sealed class GrpcFlowTests : IClassFixture<EpicCloudFactory>
     public async Task ListFolder_FolderOfAnotherUser_ReturnsNotFound()
     {
         // Arrange
-        TestUser alice = await TestUser.RegisterAsync(_factory.CreateGrpcChannel(), "alice-iso");
-        TestUser bob = await TestUser.RegisterAsync(_factory.CreateGrpcChannel(), "bob-iso");
+        TestUser alice = await TestUser.RegisterApprovedAsync(_factory, "alice-iso");
+        TestUser bob = await TestUser.RegisterApprovedAsync(_factory, "bob-iso");
         Folder aliceRoot = await alice.Folders.GetRootAsync(new Empty(), alice.Headers);
 
         // Act

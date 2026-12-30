@@ -10,14 +10,18 @@ import type { FileSaver } from '../api/contracts';
 import { SessionManager } from '../api/SessionManager';
 import { TokenRefresher } from '../api/TokenRefresher';
 import { InMemoryRefreshTokenStore, TokenStore } from '../api/TokenStore';
+import { ConcurrencyLimiter } from '../api/upload/ConcurrencyLimiter';
+import { FolderUploadCoordinator, UnknownQuotaSource } from '../api/upload/FolderUploadCoordinator';
 import { UploadQueue } from '../api/upload/UploadQueue';
-import { aFile, aFolder, aRootFolder, aSession, mockAuthApi, mockFileApi, mockFolderApi, mockUploadService, someContents } from './fakes';
+import { aCurrentUser, aFile, aFolder, aRootFolder, aSession, mockAdminApi, mockAuthApi, mockFileApi, mockFolderApi, mockUploadService, someContents } from './fakes';
 
 export interface TestApi {
   readonly auth: ReturnType<typeof mockAuthApi>;
+  readonly admin: ReturnType<typeof mockAdminApi>;
   readonly folders: ReturnType<typeof mockFolderApi>;
   readonly files: ReturnType<typeof mockFileApi>;
   readonly uploadService: ReturnType<typeof mockUploadService>;
+  readonly folderUploadService: ReturnType<typeof mockUploadService>;
   readonly saver: Mocked<FileSaver>;
   readonly store: InMemoryRefreshTokenStore;
   readonly tokens: TokenStore;
@@ -26,19 +30,26 @@ export interface TestApi {
 
 export const createTestApi = (): TestApi => {
   const auth = mockAuthApi();
+  const admin = mockAdminApi();
   const folders = mockFolderApi();
   const files = mockFileApi();
   const uploadService = mockUploadService();
+  const folderUploadService = mockUploadService();
   const store = new InMemoryRefreshTokenStore();
   const tokens = new TokenStore(store);
   const saver: Mocked<FileSaver> = { save: vi.fn() };
   const uploads = new UploadQueue(uploadService, () => crypto.randomUUID());
+  const folderQueue = new UploadQueue(folderUploadService, () => crypto.randomUUID(), new ConcurrencyLimiter(3));
+  const folderUploads = new FolderUploadCoordinator(folders, folderQueue, new UnknownQuotaSource());
   const session = new SessionManager(auth, auth, tokens, new TokenRefresher(auth, tokens));
   auth.refreshToken.mockResolvedValue(aSession());
+  auth.getCurrentUser.mockResolvedValue(aCurrentUser());
   folders.getRoot.mockResolvedValue(aRootFolder());
+  folders.ensurePath.mockImplementation(async (_parentId, segments) => aFolder({ id: segments.join('/') }));
   folders.list.mockImplementation(async (id) => someContents({ folder: { root: aRootFolder() }[id] ?? aFolder({ id }) }));
   files.download.mockResolvedValue({ file: aFile(), blob: new Blob(['x']) });
-  return { auth, folders, files, uploadService, saver, store, tokens, services: { session, folders, files, uploads, saver } };
+  const services: ApiServices = { session, admin, folders, files, uploads, folderUploads, saver };
+  return { auth, admin, folders, files, uploadService, folderUploadService, saver, store, tokens, services };
 };
 
 export const createWrapper = (api: TestApi, route = '/') => {

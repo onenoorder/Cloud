@@ -14,7 +14,7 @@ public class FolderRepositoryTests
     private readonly CancellationToken token = CancellationToken.None;
 
     private FolderRepository Sut => new(
-        context.Finder, context.Folders, context.Files, context.FolderCreator, context.FolderRenamer, context.FolderMover, context.FolderDeleter);
+        context.Finder, context.Folders, context.Files, context.FolderCreator, context.FolderRenamer, context.FolderMover, context.FolderDeleter, context.PathEnsurer);
 
     [Fact]
     public async Task GetRootAsync_ExistingUser_ReturnsRootFolder()
@@ -107,5 +107,18 @@ public class FolderRepositoryTests
 
         // Assert
         await context.Folders.Received(1).DeleteAsync(context.OwnerId, docs.Id, token);
+    }
+
+    [Fact]
+    public async Task EnsurePathAsync_NewSegments_ReturnsDeepestFolder()
+    {
+        // Arrange
+        FolderPath path = FolderPath.Create(["A", "B"], 32);
+
+        // Act
+        Folder result = await Sut.EnsurePathAsync(context.OwnerId, context.Root.Id, path, token);
+
+        // Assert
+        result.Name.Value.Should().Be("B");
     }
 }

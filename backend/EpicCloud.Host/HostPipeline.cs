@@ -13,6 +13,7 @@ using EpicCloud.Framework.Security;
 using EpicCloud.Host.Health;
 using EpicCloud.Host.Security;
 using EpicCloud.Persistence;
+using EpicCloud.Services.Admin;
 
 namespace EpicCloud.Host;
 
@@ -31,6 +32,7 @@ public static class HostPipeline
     {
         app.Services.GetRequiredService<IMasterKeyProvider>().GetMasterKey();
         await app.MigrateDatabaseAsync(cancellationToken);
+        await app.SeedAdminAsync(cancellationToken);
         app.WarnWhenTransportIsInsecure();
     }
 
@@ -44,10 +46,16 @@ public static class HostPipeline
         return app;
     }
 
-    private static async Task MigrateDatabaseAsync(this WebApplication app, CancellationToken cancellationToken)
+    public static async Task MigrateDatabaseAsync(this WebApplication app, CancellationToken cancellationToken)
     {
         await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IDatabaseMigrator>().MigrateAsync(cancellationToken);
+    }
+
+    private static async Task SeedAdminAsync(this WebApplication app, CancellationToken cancellationToken)
+    {
+        await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IAdminSeeder>().SeedAsync(cancellationToken);
     }
 
     private static void WarnWhenTransportIsInsecure(this WebApplication app)

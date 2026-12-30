@@ -10,4 +10,7 @@ public interface ILoginRateLimiter
 {
     /// <summary>Counts an attempt for the key and returns false once the window limit is exceeded.</summary>
     bool TryAcquire(string key);
+
+    /// <summary>Same as <see cref="TryAcquire(string)"/> with an explicit limit per window.</summary>
+    bool TryAcquire(string key, int limit);
 }

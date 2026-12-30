@@ -25,13 +25,13 @@ public sealed class HmacTokenServiceTests
         // Arrange
         HmacTokenService service = CreateService();
         Guid userId = Guid.NewGuid();
-        AccessToken token = service.CreateAccessToken(userId);
+        AccessToken token = service.CreateAccessToken(userId, UserRole.User);
 
         // Act
-        Guid result = service.ValidateAccessToken(token.Value);
+        AccessTokenIdentity result = service.ValidateAccessToken(token.Value);
 
         // Assert
-        result.Should().Be(userId);
+        result.Should().Be(new AccessTokenIdentity(userId, UserRole.User));
         token.ExpiresAt.Should().Be(Now.AddMinutes(15));
     }
 
@@ -40,11 +40,11 @@ public sealed class HmacTokenServiceTests
     {
         // Arrange
         HmacTokenService service = CreateService();
-        AccessToken token = service.CreateAccessToken(Guid.NewGuid());
+        AccessToken token = service.CreateAccessToken(Guid.NewGuid(), UserRole.User);
         _clock.UtcNow.Returns(Now.AddMinutes(15));
 
         // Act
-        Func<Guid> act = () => service.ValidateAccessToken(token.Value);
+        Func<AccessTokenIdentity> act = () => service.ValidateAccessToken(token.Value);
 
         // Assert
         act.Should().Throw<UnauthenticatedException>();
@@ -55,11 +55,11 @@ public sealed class HmacTokenServiceTests
     {
         // Arrange
         HmacTokenService service = CreateService();
-        string other = service.CreateAccessToken(Guid.NewGuid()).Value.Split('.')[0];
-        string token = service.CreateAccessToken(Guid.NewGuid()).Value.Split('.')[1];
+        string other = service.CreateAccessToken(Guid.NewGuid(), UserRole.User).Value.Split('.')[0];
+        string token = service.CreateAccessToken(Guid.NewGuid(), UserRole.User).Value.Split('.')[1];
 
         // Act
-        Func<Guid> act = () => service.ValidateAccessToken($"{other}.{token}");
+        Func<AccessTokenIdentity> act = () => service.ValidateAccessToken($"{other}.{token}");
 
         // Assert
         act.Should().Throw<UnauthenticatedException>();
@@ -69,11 +69,11 @@ public sealed class HmacTokenServiceTests
     public void ValidateAccessToken_SignedWithOtherKey_ThrowsUnauthenticated()
     {
         // Arrange
-        AccessToken token = CreateService(1).CreateAccessToken(Guid.NewGuid());
+        AccessToken token = CreateService(1).CreateAccessToken(Guid.NewGuid(), UserRole.User);
         HmacTokenService verifier = CreateService(2);
 
         // Act
-        Func<Guid> act = () => verifier.ValidateAccessToken(token.Value);
+        Func<AccessTokenIdentity> act = () => verifier.ValidateAccessToken(token.Value);
 
         // Assert
         act.Should().Throw<UnauthenticatedException>();
@@ -90,7 +90,7 @@ public sealed class HmacTokenServiceTests
         HmacTokenService service = CreateService();
 
         // Act
-        Func<Guid> act = () => service.ValidateAccessToken(token);
+        Func<AccessTokenIdentity> act = () => service.ValidateAccessToken(token);
 
         // Assert
         act.Should().Throw<UnauthenticatedException>();
@@ -124,5 +124,50 @@ public sealed class HmacTokenServiceTests
         // Assert
         pair.Token.Should().HaveLength(43).And.NotBe(other.Token);
         pair.TokenHash.Should().HaveLength(64).And.Be(service.HashRefreshToken(pair.Token));
+    }
+
+    [Fact]
+    public void ValidateAccessToken_AdminToken_CarriesAdminRole()
+    {
+        // Arrange
+        HmacTokenService service = CreateService();
+        Guid adminId = Guid.NewGuid();
+        AccessToken token = service.CreateAccessToken(adminId, UserRole.Admin);
+
+        // Act
+        AccessTokenIdentity result = service.ValidateAccessToken(token.Value);
+
+        // Assert
+        result.Should().Be(new AccessTokenIdentity(adminId, UserRole.Admin));
+    }
+
+    [Fact]
+    public void ValidateAccessToken_RoleClaimReplacedWithAdmin_ThrowsUnauthenticated()
+    {
+        // Arrange
+        HmacTokenService service = CreateService();
+        Guid userId = Guid.NewGuid();
+        string userToken = service.CreateAccessToken(userId, UserRole.User).Value;
+        string adminPayload = service.CreateAccessToken(userId, UserRole.Admin).Value.Split('.')[0];
+
+        // Act
+        Func<AccessTokenIdentity> act = () => service.ValidateAccessToken($"{adminPayload}.{userToken.Split('.')[1]}");
+
+        // Assert
+        act.Should().Throw<UnauthenticatedException>();
+    }
+
+    [Fact]
+    public void Decode_UnknownRoleValue_ThrowsUnauthenticated()
+    {
+        // Arrange
+        TokenPayloadCodec codec = new TokenPayloadCodec();
+        string payload = codec.Encode(new TokenClaims(Guid.NewGuid(), (UserRole)9, Now));
+
+        // Act
+        Func<TokenClaims> act = () => codec.Decode(payload);
+
+        // Assert
+        act.Should().Throw<UnauthenticatedException>();
     }
 }

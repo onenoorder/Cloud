@@ -20,14 +20,18 @@ public sealed class HmacTokenService : ITokenService
         IOptions<CryptoOptions> options, IClock clock, HmacTokenSigner signer, TokenPayloadCodec codec, IContentHasher hasher) =>
         (_lifetime, _clock, _signer, _codec, _hasher) = (options.Value.AccessTokenLifetime, clock, signer, codec, hasher);
 
-    public AccessToken CreateAccessToken(Guid userId)
+    public AccessToken CreateAccessToken(Guid userId, UserRole role)
     {
         DateTimeOffset expiresAt = _clock.UtcNow + _lifetime;
-        string payload = _codec.Encode(new TokenClaims(userId, expiresAt));
+        string payload = _codec.Encode(new TokenClaims(userId, role, expiresAt));
         return new AccessToken($"{payload}.{_signer.Sign(payload)}", expiresAt);
     }
 
-    public Guid ValidateAccessToken(string token) => EnsureNotExpired(ReadVerifiedClaims(token)).UserId;
+    public AccessTokenIdentity ValidateAccessToken(string token)
+    {
+        TokenClaims claims = EnsureNotExpired(ReadVerifiedClaims(token));
+        return new AccessTokenIdentity(claims.UserId, claims.Role);
+    }
 
     public RefreshTokenPair CreateRefreshToken()
     {

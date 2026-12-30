@@ -11,12 +11,12 @@ namespace EpicCloud.Api.Tests;
 
 public sealed class FakeServerCallContext : ServerCallContext
 {
-    private FakeServerCallContext(string method, Metadata headers, HttpContext? httpContext)
+    private FakeServerCallContext(string method, Metadata headers, HttpContext httpContext)
     {
         MethodCore = method;
         RequestHeadersCore = headers;
         UserStateCore = new Dictionary<object, object>();
-        if (httpContext is not null) UserStateCore["__HttpContext"] = httpContext;
+        UserStateCore["__HttpContext"] = httpContext;
     }
 
     protected override string MethodCore { get; }
@@ -42,7 +42,7 @@ public sealed class FakeServerCallContext : ServerCallContext
     protected override IDictionary<object, object> UserStateCore { get; }
 
     public static FakeServerCallContext Create(string method = "/epiccloud.Test/Call", Metadata? headers = null, HttpContext? httpContext = null) =>
-        new(method, headers ?? [], httpContext);
+        new(method, headers ?? [], httpContext ?? new DefaultHttpContext());
 
     protected override ContextPropagationToken CreatePropagationTokenCore(ContextPropagationOptions? options) =>
         throw new StorageException("Not supported by the fake call context.");

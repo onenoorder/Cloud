@@ -31,6 +31,14 @@ public sealed class SafePathResolver(
 
     public string ResolveFolder(StorageLocation location) => Resolve(location.OwnerId, location.FolderNames);
 
+    /// <summary>The user's root directory; it must be exactly a direct child of the storage root.</summary>
+    public string ResolveUserRoot(Guid ownerId)
+    {
+        string root = Resolve(ownerId, []);
+        RequireDirectChildOfStorageRoot(root);
+        return root;
+    }
+
     public string ResolveChild(StorageLocation folder, string name) =>
         Resolve(folder.OwnerId, folder.FolderNames.Append(name));
 
@@ -45,6 +53,14 @@ public sealed class SafePathResolver(
         string part = Path.Combine(UploadsDirectory, RequireGuid(sessionId) + ".part");
         reparseGuard.Reject(_root, UploadsDirectory);
         return part;
+    }
+
+    private void RequireDirectChildOfStorageRoot(string path)
+    {
+        if (!containment.IsEqual(Path.GetDirectoryName(path) ?? string.Empty, _root))
+        {
+            throw new ValidationException(InvalidPath);
+        }
     }
 
     private void RequireInside(string userRoot, string full)

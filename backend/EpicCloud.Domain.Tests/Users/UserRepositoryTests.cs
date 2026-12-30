@@ -1,5 +1,6 @@
 using EpicCloud.Domain.Contracts.Entities;
 using EpicCloud.Domain.Contracts.Gateways;
+using EpicCloud.Domain.Contracts.Repositories;
 using EpicCloud.Domain.Contracts.ValueObjects;
 using EpicCloud.Domain.Passwords;
 using EpicCloud.Domain.Tests.Support;
@@ -13,7 +14,7 @@ public class UserRepositoryTests
     private readonly DomainTestContext context = new();
     private readonly CancellationToken token = CancellationToken.None;
 
-    private UserRepository Sut => new(context.Registrar, context.Finder, context.Users, context.RefreshTokens, context.Clock);
+    private UserRepository Sut => new(context.Registrar, context.Lister, context.AccessSetter, context.QuotaSetter, context.UserDeleter, context.Finder, context.Users, context.RefreshTokens, context.Clock);
 
     [Fact]
     public async Task RegisterAsync_NewName_ReturnsRegisteredUser()
@@ -130,5 +131,84 @@ public class UserRepositoryTests
 
         // Assert
         await context.RefreshTokens.Received(1).RevokeAllAsync(userId, TestClock.Now, token);
+    }
+
+    [Fact]
+    public async Task RegisterAdminAsync_NewName_ReturnsAdmin()
+    {
+        // Arrange
+
+        // Act
+        User result = await Sut.RegisterAdminAsync(UserName.Create("admin"), "hash", token);
+
+        // Assert
+        result.IsAdmin.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FindAdminAsync_AdminExists_ReturnsAdmin()
+    {
+        // Arrange
+        User admin = new UserBuilder().AsAdmin().Build();
+        context.Users.FindAdminAsync(token).Returns(admin);
+
+        // Act
+        User? result = await Sut.FindAdminAsync(token);
+
+        // Assert
+        result.Should().BeSameAs(admin);
+    }
+
+    [Fact]
+    public async Task ListAsync_Users_ReturnsUsage()
+    {
+        // Arrange
+        User user = new UserBuilder().Build();
+        context.Users.ListAsync(token).Returns([user]);
+
+        // Act
+        IReadOnlyList<UserUsage> result = await Sut.ListAsync(token);
+
+        // Assert
+        result.Should().ContainSingle().Which.User.Should().BeSameAs(user);
+    }
+
+    [Fact]
+    public async Task SetStorageAccessAsync_Grant_ReturnsUpdatedUsage()
+    {
+        // Arrange
+        User user = context.AddUnapprovedUser();
+
+        // Act
+        UserUsage result = await Sut.SetStorageAccessAsync(user.Id, true, token);
+
+        // Assert
+        result.User.StorageApproved.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SetQuotaAsync_RegularUser_ReturnsUpdatedUsage()
+    {
+        // Arrange
+        User user = context.AddUser(100);
+
+        // Act
+        UserUsage result = await Sut.SetQuotaAsync(user.Id, 500, token);
+
+        // Assert
+        result.User.QuotaBytes.Should().Be(500);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RegularUser_DeletesUserRows()
+    {
+        // Arrange
+        User user = context.AddUser(10);
+
+        // Act
+        await Sut.DeleteAsync(user.Id, token);
+
+        // Assert
+        await context.Users.Received(1).DeleteAsync(user.Id, token);
     }
 }

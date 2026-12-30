@@ -1,4 +1,14 @@
-import type { AuthSession, DownloadedFile, FileItemModel, FolderContents, FolderModel, StartUploadParams, UploadSessionModel } from './models';
+import type {
+  AuthSession,
+  CurrentUserModel,
+  DownloadedFile,
+  FileItemModel,
+  FolderContents,
+  FolderModel,
+  StartUploadParams,
+  UploadSessionModel,
+  UserSummaryModel,
+} from './models';
 
 export interface AuthApi {
   login(userName: string, password: string): Promise<AuthSession>;
@@ -6,12 +16,21 @@ export interface AuthApi {
   refreshToken(refreshToken: string): Promise<AuthSession>;
   logout(refreshToken: string): Promise<void>;
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  getCurrentUser(): Promise<CurrentUserModel>;
+}
+
+export interface AdminApi {
+  listUsers(): Promise<readonly UserSummaryModel[]>;
+  setStorageAccess(userId: string, approved: boolean): Promise<UserSummaryModel>;
+  setQuota(userId: string, quotaBytes: number): Promise<UserSummaryModel>;
+  deleteUser(userId: string): Promise<void>;
 }
 
 export interface FolderApi {
   getRoot(): Promise<FolderModel>;
   list(folderId: string): Promise<FolderContents>;
   create(parentId: string, name: string): Promise<FolderModel>;
+  ensurePath(parentId: string, segments: readonly string[]): Promise<FolderModel>;
   rename(folderId: string, newName: string): Promise<FolderModel>;
   move(folderId: string, newParentId: string): Promise<FolderModel>;
   remove(folderId: string): Promise<void>;

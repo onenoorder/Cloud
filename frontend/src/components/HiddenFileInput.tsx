@@ -6,8 +6,12 @@ export interface HiddenFileInputProps {
   readonly label: string;
   readonly capture?: 'environment';
   readonly accept?: string;
+  readonly directory?: boolean;
 }
 
-export function HiddenFileInput({ inputRef, onChange, label, capture, accept }: HiddenFileInputProps) {
-  return <input ref={inputRef} type="file" multiple={capture === undefined} hidden accept={accept} capture={capture} onChange={onChange} aria-label={label} />;
+const DIRECTORY_ATTRIBUTES: Record<string, string> = { webkitdirectory: '' };
+
+export function HiddenFileInput({ inputRef, onChange, label, capture, accept, directory = false }: HiddenFileInputProps) {
+  const extra = directory ? DIRECTORY_ATTRIBUTES : {};
+  return <input ref={inputRef} type="file" multiple={capture === undefined} hidden accept={accept} capture={capture} onChange={onChange} aria-label={label} {...extra} />;
 }

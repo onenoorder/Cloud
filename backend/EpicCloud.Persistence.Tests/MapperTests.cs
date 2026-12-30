@@ -136,4 +136,19 @@ public sealed class MapperTests
         // Assert
         result.Should().BeNull();
     }
+
+    [Fact]
+    public void UserMapper_AdminRoundTrip_PreservesRoleFlagsAndMissingRoot()
+    {
+        // Arrange
+        UserMapper mapper = new UserMapper();
+        User admin = TestData.NewAdmin();
+
+        // Act
+        User restored = mapper.ToDomain(mapper.ToRecord(admin));
+
+        // Assert
+        restored.Should().BeEquivalentTo(admin);
+        restored.RootFolderId.Should().BeNull();
+    }
 }

@@ -27,6 +27,9 @@ public sealed class FileGateway(EpicCloudDbContext context, IDatabaseGuard guard
     public Task<long> SumSizeAsync(Guid ownerId, CancellationToken cancellationToken) =>
         RunAsync(() => Records.Where(file => file.OwnerId == ownerId).SumAsync(file => file.SizeBytes, cancellationToken));
 
+    public Task<IReadOnlyDictionary<Guid, long>> SumSizesByOwnerAsync(CancellationToken cancellationToken) =>
+        RunAsync(async () => (IReadOnlyDictionary<Guid, long>)await Records.GroupBy(file => file.OwnerId).Select(group => new { group.Key, Total = group.Sum(file => file.SizeBytes) }).ToDictionaryAsync(row => row.Key, row => row.Total, cancellationToken));
+
     public Task AddAsync(FileItem file, CancellationToken cancellationToken) => AddRecordAsync(file, cancellationToken);
 
     public Task UpdateAsync(FileItem file, CancellationToken cancellationToken) =>

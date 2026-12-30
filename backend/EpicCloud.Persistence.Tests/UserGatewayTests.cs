@@ -135,4 +135,112 @@ public sealed class UserGatewayTests : IDisposable
         // Assert
         found!.CreatedAt.UtcDateTime.Should().Be(TestData.Now.UtcDateTime);
     }
+
+    [Fact]
+    public async Task AddAsync_Admin_PersistsRoleWithoutRootFolderAndMustChangeFlag()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        User admin = TestData.NewAdmin();
+
+        // Act
+        await gateways.Users.AddAsync(admin, default);
+        User? found = await database.NewGateways().Users.FindByIdAsync(admin.Id, default);
+
+        // Assert
+        found.Should().BeEquivalentTo(admin);
+        found!.RootFolderId.Should().BeNull();
+        found.MustChangePassword.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_StorageApprovalGrantedAndPasswordChanged_PersistsFlags()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        User user = TestData.NewUser();
+        await gateways.Users.AddAsync(user, default);
+        user.SetStorageApproved(true);
+        user.ChangePasswordHash("new-hash");
+
+        // Act
+        await gateways.Users.UpdateAsync(user, default);
+        User? found = await database.NewGateways().Users.FindByIdAsync(user.Id, default);
+
+        // Assert
+        found!.StorageApproved.Should().BeTrue();
+        found.PasswordHash.Should().Be("new-hash");
+    }
+
+    [Fact]
+    public async Task FindAdminAsync_AdminExists_ReturnsAdmin()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        await gateways.Users.AddAsync(TestData.NewUser(), default);
+        await gateways.Users.AddAsync(TestData.NewAdmin(), default);
+
+        // Act
+        User? found = await gateways.Users.FindAdminAsync(default);
+
+        // Assert
+        found!.IsAdmin.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FindAdminAsync_NoAdmin_ReturnsNull()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        await gateways.Users.AddAsync(TestData.NewUser(), default);
+
+        // Act
+        User? found = await gateways.Users.FindAdminAsync(default);
+
+        // Assert
+        found.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ListAsync_SeveralUsers_ReturnsAllSortedByName()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        await gateways.Users.AddAsync(TestData.NewUser("bob"), default);
+        await gateways.Users.AddAsync(TestData.NewUser("Alice"), default);
+
+        // Act
+        IReadOnlyList<User> result = await gateways.Users.ListAsync(default);
+
+        // Assert
+        result.Select(user => user.UserName.Value).Should().Equal("Alice", "bob");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_UserWithData_RemovesEverythingOfThatUserOnly()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        (User? user, Folder? root) = await gateways.SeedOwnerAsync("alice");
+        (User? other, Folder? otherRoot) = await gateways.SeedOwnerAsync("bob");
+        Folder docs = TestData.NewFolder(user.Id, root.Id);
+        await gateways.Folders.AddAsync(docs, default);
+        await gateways.Files.AddAsync(TestData.NewFile(user.Id, docs.Id), default);
+        await gateways.Sessions.AddAsync(TestData.NewSession(user.Id, docs.Id), default);
+        await gateways.Tokens.AddAsync(TestData.NewToken(user.Id, "t1"), default);
+        await gateways.Files.AddAsync(TestData.NewFile(other.Id, otherRoot.Id), default);
+
+        // Act
+        await gateways.Users.DeleteAsync(user.Id, default);
+
+        // Assert
+        TestGateways check = database.NewGateways();
+        (await check.Users.FindByIdAsync(user.Id, default)).Should().BeNull();
+        (await check.Folders.FindAsync(user.Id, root.Id, default)).Should().BeNull();
+        (await check.Files.SumSizeAsync(user.Id, default)).Should().Be(0);
+        (await check.Sessions.ListIdsByOwnerAsync(user.Id, default)).Should().BeEmpty();
+        (await check.Tokens.FindByHashAsync("t1", default)).Should().BeNull();
+        (await check.Users.FindByIdAsync(other.Id, default)).Should().NotBeNull();
+        (await check.Files.SumSizeAsync(other.Id, default)).Should().Be(10);
+    }
 }

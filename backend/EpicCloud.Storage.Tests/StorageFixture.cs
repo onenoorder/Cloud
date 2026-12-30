@@ -77,6 +77,6 @@ public sealed class StorageFixture : IDisposable
         ReadStreamOpener opener = new ReadStreamOpener();
         FolderOperations folders = new FolderOperations(Resolver, guard, new PathContainment());
         UploadPartStore uploads = new UploadPartStore(Resolver, guard, opener, new Sha3TestHasher());
-        return new FileStorageGateway(folders, new FileOperations(Resolver, guard, opener), uploads, new StorageExceptionTranslator());
+        return new FileStorageGateway(folders, new FileOperations(Resolver, guard, opener), uploads, new UserRootRemover(Resolver, uploads), new StorageExceptionTranslator());
     }
 }

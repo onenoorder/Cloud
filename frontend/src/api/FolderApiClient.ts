@@ -25,6 +25,10 @@ export class FolderApiClient implements FolderApi {
     return this.guard.run(async () => this.folders.toModel(await this.client.createFolder({ parentId, name })));
   }
 
+  ensurePath(parentId: string, segments: readonly string[]): Promise<FolderModel> {
+    return this.guard.run(async () => this.folders.toModel(await this.client.ensureFolderPath({ parentId, segments: [...segments] })));
+  }
+
   rename(folderId: string, newName: string): Promise<FolderModel> {
     return this.guard.run(async () => this.folders.toModel(await this.client.renameFolder({ folderId, newName })));
   }

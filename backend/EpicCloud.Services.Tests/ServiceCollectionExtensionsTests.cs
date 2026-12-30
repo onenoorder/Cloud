@@ -40,11 +40,12 @@ public sealed class ServiceCollectionExtensionsTests
             scope.ServiceProvider.GetRequiredService<IAuthService>(),
             scope.ServiceProvider.GetRequiredService<IFolderService>(),
             scope.ServiceProvider.GetRequiredService<IFileService>(),
+            scope.ServiceProvider.GetRequiredService<IAdminService>(),
         };
 
         // Assert
         resolved.Select(service => service.GetType()).Should()
-            .Equal(typeof(LoggingAuthService), typeof(LoggingFolderService), typeof(LoggingFileService));
+            .Equal(typeof(LoggingAuthService), typeof(LoggingFolderService), typeof(LoggingFileService), typeof(LoggingAdminService));
     }
 
     [Fact]

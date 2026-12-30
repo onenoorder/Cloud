@@ -9,8 +9,9 @@ using EpicCloud.Api.RateLimiting;
 using EpicCloud.Api.Security;
 using EpicCloud.Api.Services;
 using EpicCloud.Api.Grpc;
-using Grpc.Core;
+using EpicCloud.IntegrationTests.Support;
 using Google.Protobuf;
+using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -47,6 +48,15 @@ public sealed class TestUser
         AuthService.AuthServiceClient auth = new AuthService.AuthServiceClient(channel);
         AuthResponse response = await auth.RegisterAsync(new RegisterRequest { UserName = userName, Password = Password });
         return new TestUser(channel, response);
+    }
+
+    /// <summary>Registers the user and lets the admin approve storage access, as a normal installation would.</summary>
+    public static async Task<TestUser> RegisterApprovedAsync(EpicCloudFactory factory, string userName)
+    {
+        TestUser user = await RegisterAsync(factory.CreateGrpcChannel(), userName);
+        AdminSession admin = await AdminSession.SignInAsync(factory);
+        await admin.SetStorageAccessAsync(userName, true);
+        return user;
     }
 
     public async Task<Folder> RootAsync() => await Folders.GetRootAsync(new Empty(), Headers);

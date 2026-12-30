@@ -25,6 +25,14 @@ internal sealed class UserRegistrar(
         return user;
     }
 
+    public async Task<User> RegisterAdminAsync(UserName userName, string passwordHash, CancellationToken cancellationToken)
+    {
+        await EnsureUserNameFreeAsync(userName, cancellationToken);
+        User admin = User.CreateAdmin(userName, passwordHash, clock.UtcNow);
+        await users.AddAsync(admin, cancellationToken);
+        return admin;
+    }
+
     private async Task EnsureUserNameFreeAsync(UserName userName, CancellationToken cancellationToken) =>
         EnsureNotTaken(await users.FindByUserNameAsync(userName, cancellationToken));
 
@@ -39,7 +47,7 @@ internal sealed class UserRegistrar(
     private async Task PersistAsync(User user, CancellationToken cancellationToken)
     {
         await users.AddAsync(user, cancellationToken);
-        await folders.AddAsync(Folder.Restore(user.RootFolderId, user.Id, null, ItemName.Create("root")), cancellationToken);
+        await folders.AddAsync(Folder.Restore(user.RequireRootFolderId(), user.Id, null, ItemName.Create("root")), cancellationToken);
         await storage.CreateUserRootAsync(user.Id, cancellationToken);
     }
 }

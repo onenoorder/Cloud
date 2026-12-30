@@ -1,11 +1,13 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
-import type { AuthResponse } from '../gen/auth_pb';
+import type { UserSummary } from '../gen/admin_pb';
+import { UserRole } from '../gen/auth_pb';
+import type { AuthResponse, CurrentUser } from '../gen/auth_pb';
 import type { FileItem } from '../gen/files_pb';
 import { FolderSchema } from '../gen/folders_pb';
 import type { Folder, FolderContent } from '../gen/folders_pb';
-import type { AuthSession, FileItemModel, FolderContents, FolderModel } from './models';
+import type { AuthSession, CurrentUserModel, FileItemModel, FolderContents, FolderModel, UserSummaryModel } from './models';
 
 const toDate = (timestamp: Timestamp | undefined): Date | null => (timestamp === undefined ? null : timestampDate(timestamp));
 
@@ -48,5 +50,22 @@ export class AuthSessionMapper {
       expiresAt: toDate(response.accessTokenExpiresAt),
       userName: response.userName,
     };
+  }
+}
+
+export class CurrentUserMapper {
+  toModel(user: CurrentUser): CurrentUserModel {
+    const role = user.role === UserRole.ADMIN ? 'admin' : 'user';
+    return { userName: user.userName, role, storageApproved: user.storageApproved, mustChangePassword: user.mustChangePassword };
+  }
+}
+
+export class UserSummaryMapper {
+  toModel(user: UserSummary): UserSummaryModel {
+    return { id: user.id, userName: user.userName, storageApproved: user.storageApproved, ...this.usage(user) };
+  }
+
+  private usage(user: UserSummary): Pick<UserSummaryModel, 'usedBytes' | 'quotaBytes' | 'createdAt'> {
+    return { usedBytes: Number(user.usedBytes), quotaBytes: Number(user.quotaBytes), createdAt: toDate(user.createdAt) };
   }
 }

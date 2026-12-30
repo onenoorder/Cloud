@@ -1,7 +1,8 @@
 import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { AccountGate } from './AccountGate';
 
 export function ProtectedRoute() {
   const { status } = useAuth();
@@ -12,7 +13,7 @@ export function ProtectedRoute() {
       </Box>
     ),
     anonymous: <Navigate to="/login" replace />,
-    authenticated: <Outlet />,
+    authenticated: <AccountGate />,
   };
   return views[status];
 }

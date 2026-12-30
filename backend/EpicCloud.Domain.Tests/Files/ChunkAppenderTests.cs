@@ -14,7 +14,7 @@ public class ChunkAppenderTests
     private readonly CancellationToken token = CancellationToken.None;
     private readonly byte[] data = [1, 2, 3];
 
-    private ChunkAppender Sut => new(context.Finder, context.ExpiryGuard, context.Storage, context.Sessions);
+    private ChunkAppender Sut => new(context.Approval, context.Finder, context.ExpiryGuard, context.Storage, context.Sessions);
 
     [Fact]
     public async Task AppendAsync_ExpectedOffset_WritesChunkAndUpdatesSession()
@@ -70,5 +70,20 @@ public class ChunkAppenderTests
 
         // Assert
         await act.Should().ThrowAsync<NotFoundException>();
+    }
+
+    [Fact]
+    public async Task AppendAsync_UnapprovedUser_ThrowsPermissionDeniedWithoutWriting()
+    {
+        // Arrange
+        UploadSession session = context.AddSession(b => b, context.Root);
+        context.AddUnapprovedUser();
+
+        // Act
+        Func<Task> act = () => Sut.AppendAsync(context.OwnerId, session.Id, 0, data, token);
+
+        // Assert
+        await act.Should().ThrowAsync<PermissionDeniedException>();
+        await context.Storage.DidNotReceiveWithAnyArgs().WriteChunkAsync(default, default, default, default);
     }
 }

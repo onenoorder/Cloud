@@ -38,6 +38,17 @@ describe('ConnectErrorTranslator', () => {
     expect(result).toBeInstanceOf(expected);
   });
 
+  it('keeps the server message when translating an InvalidArgument error', () => {
+    // Arrange
+    const sut = new ConnectErrorTranslator();
+
+    // Act
+    const result = sut.translate(new ConnectError('The current password is incorrect.', Code.InvalidArgument));
+
+    // Assert
+    expect(result.message).toBe('The current password is incorrect.');
+  });
+
   it('maps ResourceExhausted to RateLimitError when the message mentions too many attempts', () => {
     // Arrange
     const sut = new ConnectErrorTranslator();

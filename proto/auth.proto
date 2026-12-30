@@ -13,6 +13,7 @@ service AuthService {
   rpc RefreshToken (RefreshTokenRequest) returns (AuthResponse);
   rpc Logout (LogoutRequest) returns (Empty);
   rpc ChangePassword (ChangePasswordRequest) returns (Empty);
+  rpc GetCurrentUser (Empty) returns (CurrentUser);
 }
 
 message RegisterRequest {
@@ -43,4 +44,20 @@ message AuthResponse {
   string refresh_token = 2;
   google.protobuf.Timestamp access_token_expires_at = 3;
   string user_name = 4;
+  UserRole role = 5;
+  bool storage_approved = 6;
+  bool must_change_password = 7;
+}
+
+message CurrentUser {
+  string user_name = 1;
+  UserRole role = 2;
+  bool storage_approved = 3;
+  bool must_change_password = 4;
+}
+
+enum UserRole {
+  USER_ROLE_UNSPECIFIED = 0;
+  USER_ROLE_USER = 1;
+  USER_ROLE_ADMIN = 2;
 }

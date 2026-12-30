@@ -10,7 +10,7 @@ namespace EpicCloud.Persistence.Mappers;
 public sealed class UserMapper : IRecordMapper<UserRecord, User>
 {
     public User ToDomain(UserRecord record) =>
-        User.Restore(record.Id, UserName.Create(record.UserName), record.PasswordHash, record.RootFolderId, record.QuotaBytes, record.CreatedAt, record.FailedLoginCount, record.LockedUntil);
+        User.Restore(Profile(record), record.PasswordHash, record.CreatedAt, new UserAccess(record.StorageApproved, record.MustChangePassword), new LoginAttempts(record.FailedLoginCount, record.LockedUntil));
 
     public UserRecord ToRecord(User entity)
     {
@@ -24,8 +24,14 @@ public sealed class UserMapper : IRecordMapper<UserRecord, User>
         record.PasswordHash = entity.PasswordHash;
         record.FailedLoginCount = entity.FailedLoginCount;
         record.LockedUntil = entity.LockedUntil;
+        record.StorageApproved = entity.StorageApproved;
+        record.QuotaBytes = entity.QuotaBytes;
+        record.MustChangePassword = entity.MustChangePassword;
     }
 
+    private static UserProfile Profile(UserRecord record) =>
+        new(record.Id, UserName.Create(record.UserName), record.RootFolderId, record.QuotaBytes, record.Role);
+
     private static UserRecord Immutable(User entity) =>
-        new() { Id = entity.Id, UserName = entity.UserName.Value, UserNameNormalized = entity.UserName.Normalized, RootFolderId = entity.RootFolderId, QuotaBytes = entity.QuotaBytes, CreatedAt = entity.CreatedAt };
+        new() { Id = entity.Id, UserName = entity.UserName.Value, UserNameNormalized = entity.UserName.Normalized, RootFolderId = entity.RootFolderId, QuotaBytes = entity.QuotaBytes, CreatedAt = entity.CreatedAt, Role = entity.Role };
 }

@@ -37,4 +37,7 @@ public sealed class FolderMapper(IdParser ids, FileMapper files)
 
     public MoveFolderDto ToDto(MoveFolderRequest request) =>
         new(ids.Parse(request.FolderId, "folder_id"), ids.Parse(request.NewParentId, "new_parent_id"));
+
+    public EnsureFolderPathDto ToDto(EnsureFolderPathRequest request) =>
+        new(ids.Parse(request.ParentId, "parent_id"), request.Segments.ToList());
 }

@@ -10,4 +10,8 @@ public sealed record DomainOptions
     public TimeSpan UploadSessionLifetime { get; init; } = TimeSpan.FromHours(24);
 
     public TimeSpan RefreshTokenLifetime { get; init; } = TimeSpan.FromDays(30);
+
+    public int MaxPathSegments { get; init; } = 32;
+
+    public int MaxFolderDepth { get; init; } = 64;
 }

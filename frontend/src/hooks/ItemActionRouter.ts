@@ -28,8 +28,4 @@ export class ItemActionRouter {
   download(item: BrowserItem): void {
     this.downloadFile(item.id);
   }
-
-  createFolder(parentId: string, name: string, onDone: Done): void {
-    this.actions.createFolder.mutate({ parentId, name }, { onSuccess: onDone });
-  }
 }

@@ -19,6 +19,14 @@ only entry point behind the proxy; it serves the PWA and forwards `/grpc/` to th
   the first `X-Forwarded-For` value for login rate limiting.
 - [ ] The frontend port (`127.0.0.1:8080` in `docker-compose.yml`) is reachable **only from the proxy**
   (loopback, private network or firewall). Never publish it on a public interface.
+- [ ] **Admin lock-down** (plan.md §10.2): the admin account only works for *local* requests. The backend treats a request
+  as local only when the `Host` header is `localhost`, `127.0.0.1` or `[::1]` (configurable with `Admin__LocalHosts`),
+  every `X-Forwarded-For` address is a loopback address and `X-Forwarded-Host` (if present) is local too. Therefore:
+  - the proxy must **append or overwrite** `X-Forwarded-For` with the real client address and never pass a
+    client-supplied value through unchanged (a forged `X-Forwarded-For: 127.0.0.1` must not survive);
+  - the proxy must route **only the configured public domain(s)** to EpicCloud: no default/catch-all server that
+    forwards `Host: localhost` (or an IP address) to the frontend;
+  - the proxy should pass the original `Host` (`proxy_set_header Host $host`) so the public domain is what the backend sees.
 - [ ] The proxy does not add `Server`/version information and does not duplicate the application's security headers
   (HSTS is the only header the proxy owns).
 - [ ] If the proxy runs on another machine over an untrusted network, also enable TLS between proxy and frontend.
@@ -166,6 +174,9 @@ curl -s https://cloud.example.com/grpc/health/ready # backend: Healthy
 
 # The frontend port must not be reachable from other hosts (expect refused/timeout)
 curl -m 3 http://<docker-host-public-ip>:8080/health
+
+# A forged Host must not reach the app (expect the proxy's default response, never EpicCloud content)
+curl -sk -o /dev/null -w "%{http_code}\n" -H "Host: localhost" https://<proxy-public-ip>/health
 ```
 
 Browsers: in Chrome/Edge/Firefox DevTools -> Security tab, the connection should show `X25519MLKEM768`.

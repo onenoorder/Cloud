@@ -13,7 +13,8 @@ internal sealed class FolderRepository(
     FolderCreator creator,
     FolderRenamer renamer,
     FolderMover mover,
-    FolderDeleter deleter) : IFolderRepository
+    FolderDeleter deleter,
+    FolderPathEnsurer pathEnsurer) : IFolderRepository
 {
     public Task<Folder> GetRootAsync(Guid ownerId, CancellationToken cancellationToken) =>
         finder.GetRootFolderAsync(ownerId, cancellationToken);
@@ -36,4 +37,7 @@ internal sealed class FolderRepository(
 
     public Task DeleteAsync(Guid ownerId, Guid folderId, CancellationToken cancellationToken) =>
         deleter.DeleteAsync(ownerId, folderId, cancellationToken);
+
+    public Task<Folder> EnsurePathAsync(Guid ownerId, Guid parentId, FolderPath path, CancellationToken cancellationToken) =>
+        pathEnsurer.EnsureAsync(ownerId, parentId, path, cancellationToken);
 }

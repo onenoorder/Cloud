@@ -46,4 +46,10 @@ public sealed class FolderGrpcService(
         await folders.DeleteFolderAsync(callers.Get(context), mapper.ToFolderId(request), context.CancellationToken);
         return new Empty();
     }
+
+    public override async Task<Folder> EnsureFolderPath(EnsureFolderPathRequest request, ServerCallContext context)
+    {
+        FolderDto dto = await folders.EnsureFolderPathAsync(callers.Get(context), mapper.ToDto(request), context.CancellationToken);
+        return mapper.ToMessage(dto);
+    }
 }

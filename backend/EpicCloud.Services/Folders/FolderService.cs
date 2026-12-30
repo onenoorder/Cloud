@@ -1,3 +1,4 @@
+using EpicCloud.Domain.Contracts;
 using EpicCloud.Domain.Contracts.Repositories;
 using EpicCloud.Domain.Contracts.ValueObjects;
 using EpicCloud.Framework.Dtos;
@@ -6,7 +7,7 @@ using EpicCloud.Services.Security;
 
 namespace EpicCloud.Services.Folders;
 
-public sealed class FolderService(IFolderRepository folders) : IFolderService
+public sealed class FolderService(IFolderRepository folders, DomainOptions options) : IFolderService
 {
     public async Task<FolderDto> GetRootAsync(ICallerContext caller, CancellationToken cancellationToken) =>
         FolderMapper.ToDto(await folders.GetRootAsync(caller.RequireUserId(), cancellationToken));
@@ -25,4 +26,7 @@ public sealed class FolderService(IFolderRepository folders) : IFolderService
 
     public async Task DeleteFolderAsync(ICallerContext caller, Guid folderId, CancellationToken cancellationToken) =>
         await folders.DeleteAsync(caller.RequireUserId(), folderId, cancellationToken);
+
+    public async Task<FolderDto> EnsureFolderPathAsync(ICallerContext caller, EnsureFolderPathDto request, CancellationToken cancellationToken) =>
+        FolderMapper.ToDto(await folders.EnsurePathAsync(caller.RequireUserId(), request.ParentId, FolderPath.Create(request.Segments, options.MaxPathSegments), cancellationToken));
 }

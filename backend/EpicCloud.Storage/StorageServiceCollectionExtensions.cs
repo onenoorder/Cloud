@@ -32,6 +32,7 @@ public static class StorageServiceCollectionExtensions
         services.TryAddSingleton<ReadStreamOpener>();
         services.TryAddSingleton<StorageExceptionTranslator>();
         services.TryAddSingleton<UploadPartStore>();
+        services.TryAddSingleton<UserRootRemover>();
         services.TryAddSingleton<FileOperations>();
         services.TryAddSingleton<FolderOperations>();
     }

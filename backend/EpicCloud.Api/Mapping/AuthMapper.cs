@@ -5,6 +5,7 @@ using EpicCloud.Api.Services;
 using EpicCloud.Api.Grpc;
 using EpicCloud.Framework.Dtos;
 using Google.Protobuf.WellKnownTypes;
+using DomainRole = EpicCloud.Framework.Security.UserRole;
 
 namespace EpicCloud.Api.Mapping;
 
@@ -28,5 +29,19 @@ public sealed class AuthMapper
         RefreshToken = dto.RefreshToken,
         AccessTokenExpiresAt = Timestamp.FromDateTimeOffset(dto.AccessTokenExpiresAt),
         UserName = dto.UserName,
+        Role = ToMessage(dto.Role),
+        StorageApproved = dto.StorageApproved,
+        MustChangePassword = dto.MustChangePassword,
     };
+
+    public CurrentUser ToMessage(CurrentUserDto dto) => new()
+    {
+        UserName = dto.UserName,
+        Role = ToMessage(dto.Role),
+        StorageApproved = dto.StorageApproved,
+        MustChangePassword = dto.MustChangePassword,
+    };
+
+    private static UserRole ToMessage(DomainRole role) =>
+        role == DomainRole.Admin ? UserRole.Admin : UserRole.User;
 }

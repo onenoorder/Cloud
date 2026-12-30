@@ -22,4 +22,21 @@ public interface IUserRepository
     Task UpdateRefreshTokenAsync(RefreshToken token, CancellationToken cancellationToken);
 
     Task RevokeAllRefreshTokensAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Creates the admin account without root folder; Conflict if the name exists.</summary>
+    Task<User> RegisterAdminAsync(UserName userName, string passwordHash, CancellationToken cancellationToken);
+
+    Task<User?> FindAdminAsync(CancellationToken cancellationToken);
+
+    /// <summary>All non-admin users with their used bytes.</summary>
+    Task<IReadOnlyList<UserUsage>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>Revoking (approved = false) also removes the user's open upload sessions and part files.</summary>
+    Task<UserUsage> SetStorageAccessAsync(Guid userId, bool approved, CancellationToken cancellationToken);
+
+    /// <summary>Sets the storage quota; ValidationException when negative, PermissionDenied for the admin.</summary>
+    Task<UserUsage> SetQuotaAsync(Guid userId, long quotaBytes, CancellationToken cancellationToken);
+
+    /// <summary>Removes the user with all data in the database and on disk; PermissionDenied for the admin.</summary>
+    Task DeleteAsync(Guid userId, CancellationToken cancellationToken);
 }

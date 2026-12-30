@@ -13,6 +13,8 @@ public interface IFileGateway
 
     Task<long> SumSizeAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<Guid, long>> SumSizesByOwnerAsync(CancellationToken cancellationToken);
+
     Task AddAsync(FileItem file, CancellationToken cancellationToken);
 
     Task UpdateAsync(FileItem file, CancellationToken cancellationToken);

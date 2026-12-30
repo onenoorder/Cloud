@@ -32,8 +32,8 @@ public sealed class TwoUserWorld
 
     public static async Task<TwoUserWorld> CreateAsync(EpicCloudFactory factory)
     {
-        TestUser attacker = await TestUser.RegisterAsync(factory.CreateGrpcChannel(), UniqueName.For("attacker"));
-        TestUser victim = await TestUser.RegisterAsync(factory.CreateGrpcChannel(), UniqueName.For("victim"));
+        TestUser attacker = await TestUser.RegisterApprovedAsync(factory, UniqueName.For("attacker"));
+        TestUser victim = await TestUser.RegisterApprovedAsync(factory, UniqueName.For("victim"));
         TwoUserWorld world = new(attacker, victim);
         await world.PopulateVictimAsync();
         await world.PopulateAttackerAsync();

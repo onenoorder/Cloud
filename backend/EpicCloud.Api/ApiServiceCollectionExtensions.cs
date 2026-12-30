@@ -18,6 +18,7 @@ public static class ApiServiceCollectionExtensions
     public static IServiceCollection AddApi(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<ApiOptions>(configuration.GetSection(ApiOptions.SectionName));
+        services.Configure<AdminOptions>(configuration.GetSection(AdminOptions.SectionName));
         services.AddGrpc(options => AddInterceptors(options.Interceptors));
         services.AddSingleton<IConfigureOptions<GrpcServiceOptions>, GrpcServiceOptionsSetup>();
         return services.AddApiComponents();
@@ -43,6 +44,7 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<IExceptionStatusMapper, ExceptionStatusMapper>();
         services.AddSingleton<IBearerTokenReader, BearerTokenReader>();
         services.AddSingleton<IClientAddressResolver, ClientAddressResolver>();
+        services.AddSingleton<ILocalRequestDetector, LocalRequestDetector>();
         return services.AddApiMappers();
     }
 
@@ -52,6 +54,7 @@ public static class ApiServiceCollectionExtensions
         services.AddSingleton<AuthMapper>();
         services.AddSingleton<FileMapper>();
         services.AddSingleton<FolderMapper>();
+        services.AddSingleton<AdminMapper>();
         return services.AddSingleton<FileChunkStreamer>();
     }
 }

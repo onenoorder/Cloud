@@ -4,6 +4,9 @@ public interface IFileStorageGateway
 {
     Task CreateUserRootAsync(Guid ownerId, CancellationToken cancellationToken);
 
+    /// <summary>Deletes the user's root directory (must be a direct child of the storage root) and the pending part files.</summary>
+    Task DeleteUserRootAsync(Guid ownerId, IReadOnlyCollection<Guid> pendingSessionIds, CancellationToken cancellationToken);
+
     Task CreateFolderAsync(StorageLocation location, CancellationToken cancellationToken);
 
     Task RenameFolderAsync(StorageLocation location, string newName, CancellationToken cancellationToken);

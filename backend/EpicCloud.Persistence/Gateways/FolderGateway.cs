@@ -29,6 +29,12 @@ public sealed class FolderGateway(EpicCloudDbContext context, IDatabaseGuard gua
 
     public Task AddAsync(Folder folder, CancellationToken cancellationToken) => AddRecordAsync(folder, cancellationToken);
 
+    public Task<Folder?> FindChildAsync(Guid ownerId, Guid parentId, ItemName name, CancellationToken cancellationToken)
+    {
+        string normalized = name.Normalized;
+        return FindOneAsync(folder => folder.OwnerId == ownerId && folder.ParentId == parentId && folder.NameNormalized == normalized, cancellationToken);
+    }
+
     public Task UpdateAsync(Folder folder, CancellationToken cancellationToken) =>
         UpdateRecordAsync(folder, record => record.OwnerId == folder.OwnerId && record.Id == folder.Id, cancellationToken);
 

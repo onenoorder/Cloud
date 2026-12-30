@@ -20,6 +20,7 @@ internal sealed class DomainTestContext
         Transactions.BeginAsync(Arg.Any<CancellationToken>()).Returns(Transaction);
         Clock.UtcNow.Returns(TestClock.Now);
         Root = AddRoot();
+        AddUser(1_000);
     }
 
     public Guid OwnerId { get; } = Guid.NewGuid();
@@ -42,7 +43,7 @@ internal sealed class DomainTestContext
 
     public IClock Clock { get; } = Substitute.For<IClock>();
 
-    public DomainOptions Options { get; } = new();
+    public DomainOptions Options { get; set; } = new();
 
     public Folder Root { get; }
 
@@ -56,6 +57,10 @@ internal sealed class DomainTestContext
 
     public QuotaGuard Quota => new(Finder, Files);
 
+    public StorageApprovalGuard Approval => new(Finder);
+
+    public FolderDepthGuard DepthGuard => new(Options);
+
     public DomainTransactionRunner Runner => new(Transactions);
 
     public UploadDiscarder Discarder => new(Sessions, Storage, Runner);
@@ -66,7 +71,7 @@ internal sealed class DomainTestContext
 
     public UploadCommitter Committer => new(Locations, Files, Sessions, Storage, Clock, Runner);
 
-    public FolderCreator FolderCreator => new(Finder, Names, Locations, Folders, Storage, Runner);
+    public FolderCreator FolderCreator => new(Approval, Finder, Names, Locations, Folders, Storage, Runner);
 
     public FolderRenamer FolderRenamer => new(Finder, Names, Locations, Folders, Storage, Runner);
 
@@ -75,6 +80,18 @@ internal sealed class DomainTestContext
     public FolderDeleter FolderDeleter => new(Finder, Locations, Folders, Storage, Runner);
 
     public UserRegistrar Registrar => new(Users, Folders, Storage, Clock, Options, Runner);
+
+    public FolderPathWalker PathWalker => new(Names, Folders, Storage);
+
+    public FolderPathEnsurer PathEnsurer => new(Approval, Finder, Locations, DepthGuard, PathWalker, Storage, Runner);
+
+    public UserLister Lister => new(Users, Files);
+
+    public QuotaSetter QuotaSetter => new(Finder, Users, Files);
+
+    public StorageAccessSetter AccessSetter => new(Finder, Users, Files, Sessions, Storage, Runner);
+
+    public UserDeleter UserDeleter => new(Finder, Users, Sessions, Storage, Runner);
 
     public Folder AddFolder(string name, Folder parent)
     {
@@ -100,6 +117,13 @@ internal sealed class DomainTestContext
     public User AddUser(long quotaBytes)
     {
         User user = new UserBuilder().WithId(OwnerId).WithQuota(quotaBytes).WithRootFolder(Root.Id).Build();
+        Users.FindByIdAsync(OwnerId, Arg.Any<CancellationToken>()).Returns(user);
+        return user;
+    }
+
+    public User AddUnapprovedUser()
+    {
+        User user = new UserBuilder().WithId(OwnerId).Unapproved().WithRootFolder(Root.Id).Build();
         Users.FindByIdAsync(OwnerId, Arg.Any<CancellationToken>()).Returns(user);
         return user;
     }

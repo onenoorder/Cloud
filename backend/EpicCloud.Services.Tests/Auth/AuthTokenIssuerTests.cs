@@ -19,7 +19,7 @@ public sealed class AuthTokenIssuerTests
         IUserRepository users = Substitute.For<IUserRepository>();
         ITokenService tokens = Substitute.For<ITokenService>();
         DateTimeOffset expiry = FixedClock.Default.AddMinutes(15);
-        tokens.CreateAccessToken(Arg.Any<Guid>()).Returns(new AccessToken("access", expiry));
+        tokens.CreateAccessToken(Arg.Any<Guid>(), Arg.Any<UserRole>()).Returns(new AccessToken("access", expiry));
         tokens.CreateRefreshToken().Returns(new RefreshTokenPair("raw-refresh", "hashed-refresh"));
         User user = new UserBuilder().Build();
         AuthTokenIssuer sut = new AuthTokenIssuer(users, tokens, new FixedClock(), new DomainOptions());
@@ -28,7 +28,7 @@ public sealed class AuthTokenIssuerTests
         AuthResultDto result = await sut.IssueAsync(user, CancellationToken.None);
 
         // Assert
-        result.Should().Be(new AuthResultDto("access", "raw-refresh", expiry, "alice"));
+        result.Should().Be(new AuthResultDto("access", "raw-refresh", expiry, "alice", UserRole.User, true, false));
         await users.Received(1).AddRefreshTokenAsync(
             Arg.Is<RefreshToken>(t => t.TokenHash == "hashed-refresh" && t.UserId == user.Id && t.ExpiresAt == FixedClock.Default.AddDays(30)),
             CancellationToken.None);

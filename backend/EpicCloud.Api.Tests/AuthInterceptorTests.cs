@@ -16,7 +16,9 @@ public sealed class AuthInterceptorTests
     private readonly CallerContextAccessor _accessor = new();
     private readonly AuthInterceptor _sut;
 
-    public AuthInterceptorTests() => _sut = new AuthInterceptor(_tokens, new BearerTokenReader(), _accessor);
+    private readonly ILocalRequestDetector _local = Substitute.For<ILocalRequestDetector>();
+
+    public AuthInterceptorTests() => _sut = new AuthInterceptor(_tokens, new BearerTokenReader(), _local, _accessor);
 
     private static FakeServerCallContext ContextWith(string? authorization) =>
         FakeServerCallContext.Create(headers: authorization is null ? [] : new Metadata { { "authorization", authorization } });
@@ -26,7 +28,7 @@ public sealed class AuthInterceptorTests
     {
         // Arrange
         Guid userId = Guid.NewGuid();
-        _tokens.ValidateAccessToken("good").Returns(userId);
+        _tokens.ValidateAccessToken("good").Returns(new AccessTokenIdentity(userId, UserRole.Admin));
         FakeServerCallContext context = ContextWith("Bearer good");
 
         // Act
@@ -36,6 +38,7 @@ public sealed class AuthInterceptorTests
         ICallerContext caller = _accessor.Get(context);
         caller.IsAuthenticated.Should().BeTrue();
         caller.UserId.Should().Be(userId);
+        caller.Role.Should().Be(UserRole.Admin);
     }
 
     [Fact]
@@ -72,7 +75,7 @@ public sealed class AuthInterceptorTests
     public async Task ServerStreamingServerHandler_ValidToken_SetsCallerAndContinues()
     {
         // Arrange
-        _tokens.ValidateAccessToken("good").Returns(Guid.NewGuid());
+        _tokens.ValidateAccessToken("good").Returns(new AccessTokenIdentity(Guid.NewGuid(), UserRole.User));
         FakeServerCallContext context = ContextWith("bearer good");
         bool continued = false;
 
@@ -96,5 +99,25 @@ public sealed class AuthInterceptorTests
 
         // Assert
         caller.IsAuthenticated.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnaryServerHandler_AnonymousAndAuthenticatedCalls_CarryLocalRequestFlag(bool isLocal)
+    {
+        // Arrange
+        _local.IsLocal(Arg.Any<Microsoft.AspNetCore.Http.HttpContext>()).Returns(isLocal);
+        _tokens.ValidateAccessToken("good").Returns(new AccessTokenIdentity(Guid.NewGuid(), UserRole.User));
+        FakeServerCallContext anonymous = ContextWith(null);
+        FakeServerCallContext authenticated = ContextWith("Bearer good");
+
+        // Act
+        await _sut.UnaryServerHandler<string, string>("r", anonymous, (_, _) => Task.FromResult("ok"));
+        await _sut.UnaryServerHandler<string, string>("r", authenticated, (_, _) => Task.FromResult("ok"));
+
+        // Assert
+        _accessor.Get(anonymous).IsLocalRequest.Should().Be(isLocal);
+        _accessor.Get(authenticated).IsLocalRequest.Should().Be(isLocal);
     }
 }

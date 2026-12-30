@@ -1,3 +1,4 @@
+using EpicCloud.Domain.Contracts;
 using EpicCloud.Domain.Contracts.Entities;
 using EpicCloud.Domain.Contracts.Repositories;
 using EpicCloud.Domain.Contracts.ValueObjects;
@@ -16,7 +17,7 @@ public sealed class FolderServiceTests
     private readonly FolderService sut;
     private readonly TestCaller caller = TestCaller.Authenticated();
 
-    public FolderServiceTests() => sut = new FolderService(folders);
+    public FolderServiceTests() => sut = new FolderService(folders, new DomainOptions { MaxPathSegments = 3 });
 
     public static TheoryData<Func<IFolderService, ICallerContext, Task>> AllUseCases => new()
     {
@@ -26,6 +27,7 @@ public sealed class FolderServiceTests
         (s, c) => s.RenameFolderAsync(c, new RenameFolderDto(Guid.NewGuid(), "docs"), Ct),
         (s, c) => s.MoveFolderAsync(c, new MoveFolderDto(Guid.NewGuid(), Guid.NewGuid()), Ct),
         (s, c) => s.DeleteFolderAsync(c, Guid.NewGuid(), Ct),
+        (s, c) => s.EnsureFolderPathAsync(c, new EnsureFolderPathDto(Guid.NewGuid(), ["a"]), Ct),
     };
 
     [Theory]
@@ -157,5 +159,52 @@ public sealed class FolderServiceTests
 
         // Assert
         (await act.Should().ThrowAsync<NotFoundException>()).Which.Should().BeSameAs(failure);
+    }
+
+    [Fact]
+    public async Task EnsureFolderPathAsync_ValidPath_ReturnsDeepestFolder()
+    {
+        // Arrange
+        Guid parentId = Guid.NewGuid();
+        Folder deepest = EntityBuilder.Child();
+        folders.EnsurePathAsync(caller.UserId, parentId, Arg.Is<FolderPath>(p => p.Segments.Select(s => s.Value).SequenceEqual(new[] { "a", "b" })), Ct).Returns(deepest);
+
+        // Act
+        FolderDto result = await sut.EnsureFolderPathAsync(caller, new EnsureFolderPathDto(parentId, ["a", "b"]), Ct);
+
+        // Assert
+        result.Id.Should().Be(deepest.Id);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public async Task EnsureFolderPathAsync_SegmentCountOutOfRange_ThrowsValidationWithoutTouchingRepository(int count)
+    {
+        // Arrange
+        EnsureFolderPathDto request = new EnsureFolderPathDto(Guid.NewGuid(), Enumerable.Repeat("a", count).ToList());
+
+        // Act
+        Func<Task<FolderDto>> act = () => sut.EnsureFolderPathAsync(caller, request, Ct);
+
+        // Assert
+        await act.Should().ThrowAsync<ValidationException>();
+        folders.ReceivedCalls().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("a/b")]
+    [InlineData("a:b")]
+    public async Task EnsureFolderPathAsync_InvalidSegment_ThrowsValidation(string segment)
+    {
+        // Arrange
+        EnsureFolderPathDto request = new EnsureFolderPathDto(Guid.NewGuid(), ["ok", segment]);
+
+        // Act
+        Func<Task<FolderDto>> act = () => sut.EnsureFolderPathAsync(caller, request, Ct);
+
+        // Assert
+        await act.Should().ThrowAsync<ValidationException>();
     }
 }

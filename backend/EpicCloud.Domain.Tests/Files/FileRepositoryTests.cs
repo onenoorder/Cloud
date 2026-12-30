@@ -14,9 +14,9 @@ public class FileRepositoryTests
     private readonly CancellationToken token = CancellationToken.None;
 
     private FileRepository Sut => new(
-        new UploadStarter(context.Finder, context.Names, context.Quota, context.Sessions, context.Clock, context.Options),
-        new ChunkAppender(context.Finder, context.ExpiryGuard, context.Storage, context.Sessions),
-        new UploadCompleter(context.Finder, context.ExpiryGuard, context.Verifier, context.Names, context.Committer),
+        new UploadStarter(context.Approval, context.Finder, context.Names, context.Quota, context.Sessions, context.Clock, context.Options),
+        new ChunkAppender(context.Approval, context.Finder, context.ExpiryGuard, context.Storage, context.Sessions),
+        new UploadCompleter(context.Approval, context.Finder, context.ExpiryGuard, context.Verifier, context.Names, context.Committer),
         new FileDownloader(context.Finder, context.Locations, context.Storage),
         new FileRenamer(context.Finder, context.Names, context.Locations, context.Files, context.Storage, context.Clock, context.Runner),
         new FileMover(context.Finder, context.Names, context.Locations, context.Files, context.Storage, context.Clock, context.Runner),

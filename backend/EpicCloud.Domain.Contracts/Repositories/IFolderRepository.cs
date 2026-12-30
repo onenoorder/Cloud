@@ -17,4 +17,7 @@ public interface IFolderRepository
     Task<Folder> MoveAsync(Guid ownerId, Guid folderId, Guid newParentId, CancellationToken cancellationToken);
 
     Task DeleteAsync(Guid ownerId, Guid folderId, CancellationToken cancellationToken);
+
+    /// <summary>Get-or-create of every segment below the parent; returns the deepest folder.</summary>
+    Task<Folder> EnsurePathAsync(Guid ownerId, Guid parentId, FolderPath path, CancellationToken cancellationToken);
 }

@@ -13,7 +13,7 @@ public class UploadCompleterTests
     private readonly DomainTestContext context = new();
     private readonly CancellationToken token = CancellationToken.None;
 
-    private UploadCompleter Sut => new(context.Finder, context.ExpiryGuard, context.Verifier, context.Names, context.Committer);
+    private UploadCompleter Sut => new(context.Approval, context.Finder, context.ExpiryGuard, context.Verifier, context.Names, context.Committer);
 
     [Fact]
     public async Task CompleteAsync_CompleteUploadWithMatchingHash_StoresFileCommitsDiskAndTransaction()
@@ -138,5 +138,20 @@ public class UploadCompleterTests
         // Assert
         await act.Should().ThrowAsync<StorageException>();
         await context.Storage.Received(1).DeleteFileAsync(context.MatchLocation(), "upload.bin", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CompleteAsync_UnapprovedUser_ThrowsPermissionDeniedWithoutCommit()
+    {
+        // Arrange
+        UploadSession session = context.AddSession(b => b.Complete(), context.Root);
+        context.AddUnapprovedUser();
+
+        // Act
+        Func<Task> act = () => Sut.CompleteAsync(context.OwnerId, session.Id, TestHashes.Valid, token);
+
+        // Assert
+        await act.Should().ThrowAsync<PermissionDeniedException>();
+        await context.Storage.DidNotReceiveWithAnyArgs().CommitFileAsync(default, default!, default!, default);
     }
 }

@@ -6,6 +6,7 @@ using EpicCloud.Domain.Rules;
 namespace EpicCloud.Domain.Folders;
 
 internal sealed class FolderCreator(
+    StorageApprovalGuard approval,
     OwnedResourceFinder finder,
     NameUniquenessSpecification names,
     StorageLocationResolver locations,
@@ -15,6 +16,7 @@ internal sealed class FolderCreator(
 {
     public async Task<Folder> CreateAsync(Guid ownerId, Guid parentId, ItemName name, CancellationToken cancellationToken)
     {
+        await approval.EnsureAsync(ownerId, cancellationToken);
         await finder.GetFolderAsync(ownerId, parentId, cancellationToken);
         await names.EnsureAvailableForNewAsync(ownerId, parentId, name, cancellationToken);
         StorageLocation location = StorageLocations.Child(await locations.OfFolderAsync(ownerId, parentId, cancellationToken), name.Value);

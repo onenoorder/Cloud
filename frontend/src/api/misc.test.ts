@@ -74,6 +74,6 @@ describe('ApiServicesFactory', () => {
     const services = sut.create();
 
     // Assert
-    expect(Object.keys(services).sort()).toEqual(['files', 'folders', 'saver', 'session', 'uploads']);
+    expect(Object.keys(services).sort()).toEqual(['admin', 'files', 'folderUploads', 'folders', 'saver', 'session', 'uploads']);
   });
 });

@@ -7,10 +7,14 @@ public sealed class FileStorageGateway(
     FolderOperations folders,
     FileOperations files,
     UploadPartStore uploads,
+    UserRootRemover userRoots,
     StorageExceptionTranslator translator) : IFileStorageGateway
 {
     public Task CreateUserRootAsync(Guid ownerId, CancellationToken cancellationToken) =>
         translator.Run(() => folders.CreateUserRoot(ownerId));
+
+    public Task DeleteUserRootAsync(Guid ownerId, IReadOnlyCollection<Guid> pendingSessionIds, CancellationToken cancellationToken) =>
+        translator.Run(() => userRoots.Remove(ownerId, pendingSessionIds));
 
     public Task CreateFolderAsync(StorageLocation location, CancellationToken cancellationToken) =>
         translator.Run(() => folders.Create(location));

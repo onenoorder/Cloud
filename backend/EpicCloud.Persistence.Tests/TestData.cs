@@ -19,6 +19,9 @@ public static class TestData
     public static User NewUser(string name = "alice") =>
         User.Register(UserName.Create(name), "hash", Guid.NewGuid(), 1000, Now);
 
+    public static User NewAdmin() =>
+        User.CreateAdmin(UserName.Create("admin"), "admin-hash", Now);
+
     public static Folder NewFolder(Guid ownerId, Guid parentId, string name = "docs") =>
         Folder.CreateChild(ownerId, parentId, ItemName.Create(name));
 

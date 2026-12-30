@@ -15,4 +15,7 @@ public interface IFolderService
     Task<FolderDto> MoveFolderAsync(ICallerContext caller, MoveFolderDto request, CancellationToken cancellationToken);
 
     Task DeleteFolderAsync(ICallerContext caller, Guid folderId, CancellationToken cancellationToken);
+
+    /// <summary>Get-or-create of a nested path below the parent; returns the deepest folder.</summary>
+    Task<FolderDto> EnsureFolderPathAsync(ICallerContext caller, EnsureFolderPathDto request, CancellationToken cancellationToken);
 }

@@ -12,4 +12,6 @@ public interface ISessionGateway
     Task UpdateAsync(UploadSession session, CancellationToken cancellationToken);
 
     Task DeleteAsync(Guid ownerId, Guid sessionId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Guid>> ListIdsByOwnerAsync(Guid ownerId, CancellationToken cancellationToken);
 }

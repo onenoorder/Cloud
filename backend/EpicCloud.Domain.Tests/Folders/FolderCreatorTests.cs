@@ -82,4 +82,18 @@ public class FolderCreatorTests
         await act.Should().ThrowAsync<StorageException>();
         await context.Storage.Received(1).DeleteFolderAsync(context.MatchLocation("New"), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task CreateAsync_UnapprovedUser_ThrowsPermissionDeniedWithoutChanges()
+    {
+        // Arrange
+        context.AddUnapprovedUser();
+
+        // Act
+        Func<Task> act = () => context.FolderCreator.CreateAsync(context.OwnerId, context.Root.Id, ItemName.Create("New"), token);
+
+        // Assert
+        await act.Should().ThrowAsync<PermissionDeniedException>();
+        await context.Folders.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
 }

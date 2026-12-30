@@ -23,7 +23,7 @@ public sealed class GrpcServiceTests
     {
         // Arrange
         IAuthService auth = Substitute.For<IAuthService>();
-        auth.LoginAsync(Arg.Any<LoginDto>(), Arg.Any<CancellationToken>()).Returns(new AuthResultDto("a", "r", _now, "bob"));
+        auth.LoginAsync(Arg.Any<ICallerContext>(), Arg.Any<LoginDto>(), Arg.Any<CancellationToken>()).Returns(new AuthResultDto("a", "r", _now, "bob", Framework.Security.UserRole.User, false, false));
         AuthGrpcService sut = new AuthGrpcService(auth, new AuthMapper(), _callers, new ClientAddressResolver());
         Metadata headers = new Metadata { { "x-forwarded-for", "9.9.9.9" } };
 
@@ -32,7 +32,7 @@ public sealed class GrpcServiceTests
 
         // Assert
         response.AccessToken.Should().Be("a");
-        await auth.Received().LoginAsync(Arg.Is<LoginDto>(d => d.ClientAddress == "9.9.9.9"), Arg.Any<CancellationToken>());
+        await auth.Received().LoginAsync(Arg.Any<ICallerContext>(), Arg.Is<LoginDto>(d => d.ClientAddress == "9.9.9.9"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -40,9 +40,9 @@ public sealed class GrpcServiceTests
     {
         // Arrange
         IAuthService auth = Substitute.For<IAuthService>();
-        AuthResultDto result = new AuthResultDto("a", "r", _now, "bob");
+        AuthResultDto result = new AuthResultDto("a", "r", _now, "bob", Framework.Security.UserRole.User, false, false);
         auth.RegisterAsync(Arg.Any<RegisterDto>(), Arg.Any<CancellationToken>()).Returns(result);
-        auth.RefreshTokenAsync(Arg.Any<RefreshTokenDto>(), Arg.Any<CancellationToken>()).Returns(result);
+        auth.RefreshTokenAsync(Arg.Any<ICallerContext>(), Arg.Any<RefreshTokenDto>(), Arg.Any<CancellationToken>()).Returns(result);
         AuthGrpcService sut = new AuthGrpcService(auth, new AuthMapper(), _callers, new ClientAddressResolver());
         FakeServerCallContext context = FakeServerCallContext.Create();
 
@@ -141,5 +141,65 @@ public sealed class GrpcServiceTests
         FileMapper mapper = new FileMapper(_ids);
         FileChunkStreamer streamer = new FileChunkStreamer(mapper, Options.Create(new ApiOptions()));
         return new FileGrpcService(files, mapper, streamer, _callers);
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_AuthenticatedCaller_MapsCurrentUser()
+    {
+        // Arrange
+        IAuthService auth = Substitute.For<IAuthService>();
+        auth.GetCurrentUserAsync(Arg.Any<ICallerContext>(), Arg.Any<CancellationToken>()).Returns(new CurrentUserDto("bob", Framework.Security.UserRole.Admin, false, true));
+        AuthGrpcService sut = new AuthGrpcService(auth, new AuthMapper(), _callers, new ClientAddressResolver());
+
+        // Act
+        CurrentUser result = await sut.GetCurrentUser(new Empty(), FakeServerCallContext.Create());
+
+        // Assert
+        result.Should().BeEquivalentTo(new { UserName = "bob", Role = UserRole.Admin, StorageApproved = false, MustChangePassword = true });
+    }
+
+    [Fact]
+    public async Task EnsureFolderPath_ValidRequest_DelegatesAndMapsFolder()
+    {
+        // Arrange
+        IFolderService folders = Substitute.For<IFolderService>();
+        folders.EnsureFolderPathAsync(Arg.Any<ICallerContext>(), Arg.Any<EnsureFolderPathDto>(), Arg.Any<CancellationToken>()).Returns(new FolderDto(_id, Guid.NewGuid(), "Beach", false));
+        FolderGrpcService sut = new FolderGrpcService(folders, new FolderMapper(_ids, new FileMapper(_ids)), _callers);
+        EnsureFolderPathRequest request = new EnsureFolderPathRequest { ParentId = _id.ToString() };
+        request.Segments.Add("Beach");
+
+        // Act
+        Folder result = await sut.EnsureFolderPath(request, FakeServerCallContext.Create());
+
+        // Assert
+        result.Name.Should().Be("Beach");
+        await folders.Received().EnsureFolderPathAsync(Arg.Any<ICallerContext>(), Arg.Is<EnsureFolderPathDto>(d => d.ParentId == _id && d.Segments.SequenceEqual(new[] { "Beach" })), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AdminService_Rpcs_DelegateToServiceWithCaller()
+    {
+        // Arrange
+        IAdminService admin = Substitute.For<IAdminService>();
+        UserSummaryDto summary = new UserSummaryDto(_id, "bob", true, 1, 2, _now);
+        admin.ListUsersAsync(Arg.Any<ICallerContext>(), Arg.Any<CancellationToken>()).Returns([summary]);
+        admin.SetStorageAccessAsync(Arg.Any<ICallerContext>(), Arg.Any<SetStorageAccessDto>(), Arg.Any<CancellationToken>()).Returns(summary);
+        admin.SetQuotaAsync(Arg.Any<ICallerContext>(), Arg.Any<SetQuotaDto>(), Arg.Any<CancellationToken>()).Returns(summary);
+        AdminGrpcService sut = new AdminGrpcService(admin, new AdminMapper(_ids), _callers);
+        FakeServerCallContext context = FakeServerCallContext.Create();
+        string id = _id.ToString();
+
+        // Act
+        UserList listed = await sut.ListUsers(new Empty(), context);
+        UserSummary updated = await sut.SetStorageAccess(new SetStorageAccessRequest { UserId = id, Approved = true }, context);
+        await sut.SetQuota(new SetQuotaRequest { UserId = id, QuotaBytes = 9 }, context);
+        await sut.DeleteUser(new DeleteUserRequest { UserId = id }, context);
+
+        // Assert
+        listed.Users.Should().ContainSingle().Which.UserName.Should().Be("bob");
+        updated.Id.Should().Be(id);
+        await admin.Received().SetQuotaAsync(Arg.Any<ICallerContext>(), new SetQuotaDto(_id, 9), Arg.Any<CancellationToken>());
+        await admin.Received().SetStorageAccessAsync(Arg.Any<ICallerContext>(), new SetStorageAccessDto(_id, true), Arg.Any<CancellationToken>());
+        await admin.Received().DeleteUserAsync(Arg.Any<ICallerContext>(), _id, Arg.Any<CancellationToken>());
     }
 }

@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package epiccloud;
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "EpicCloud.Api.Grpc";
+
+service AdminService {
+  rpc ListUsers (Empty) returns (UserList);
+  rpc SetStorageAccess (SetStorageAccessRequest) returns (UserSummary);
+  rpc SetQuota (SetQuotaRequest) returns (UserSummary);
+  rpc DeleteUser (DeleteUserRequest) returns (Empty);
+}
+
+message UserSummary {
+  string id = 1;
+  string user_name = 2;
+  bool storage_approved = 3;
+  int64 used_bytes = 4;
+  int64 quota_bytes = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message UserList {
+  repeated UserSummary users = 1;
+}
+
+message SetStorageAccessRequest {
+  string user_id = 1;
+  bool approved = 2;
+}
+
+message SetQuotaRequest {
+  string user_id = 1;
+  int64 quota_bytes = 2;
+}
+
+message DeleteUserRequest {
+  string user_id = 1;
+}

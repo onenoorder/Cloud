@@ -18,9 +18,10 @@ public sealed class LoggingAuthServiceTests
     public static TheoryData<string, Func<IAuthService, Task>> UseCases => new()
     {
         { "Register", s => s.RegisterAsync(new RegisterDto("alice", "s3cret-password"), Ct) },
-        { "Login", s => s.LoginAsync(new LoginDto("alice", "s3cret-password", "ip"), Ct) },
-        { "RefreshToken", s => s.RefreshTokenAsync(new RefreshTokenDto("secret-refresh"), Ct) },
+        { "Login", s => s.LoginAsync(TestCaller.Anonymous(), new LoginDto("alice", "s3cret-password", "ip"), Ct) },
+        { "RefreshToken", s => s.RefreshTokenAsync(TestCaller.Anonymous(), new RefreshTokenDto("secret-refresh"), Ct) },
         { "Logout", s => s.LogoutAsync(new LogoutDto("secret-refresh"), Ct) },
+        { "GetCurrentUser", s => s.GetCurrentUserAsync(TestCaller.Authenticated(), Ct) },
         { "ChangePassword", s => s.ChangePasswordAsync(TestCaller.Authenticated(), new ChangePasswordDto("s3cret-password", "s3cret-new"), Ct) },
     };
 
@@ -45,10 +46,10 @@ public sealed class LoggingAuthServiceTests
     public async Task LoginAsync_InnerThrowsUnauthenticated_LogsFailureWithoutUserName()
     {
         // Arrange
-        inner.LoginAsync(Arg.Any<LoginDto>(), Ct).Returns<AuthResultDto>(_ => throw new UnauthenticatedException("invalid credentials"));
+        inner.LoginAsync(Arg.Any<ICallerContext>(), Arg.Any<LoginDto>(), Ct).Returns<AuthResultDto>(_ => throw new UnauthenticatedException("invalid credentials"));
 
         // Act
-        Func<Task<AuthResultDto>> act = () => sut.LoginAsync(new LoginDto("alice", "s3cret-password", "ip"), Ct);
+        Func<Task<AuthResultDto>> act = () => sut.LoginAsync(TestCaller.Anonymous(), new LoginDto("alice", "s3cret-password", "ip"), Ct);
 
         // Assert
         await act.Should().ThrowAsync<UnauthenticatedException>();

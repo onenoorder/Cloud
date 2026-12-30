@@ -48,7 +48,7 @@ public sealed class MapperTests
     public void AuthMapper_ToMessage_MapsAllFields()
     {
         // Arrange
-        AuthResultDto dto = new AuthResultDto("a", "r", Moment, "bob");
+        AuthResultDto dto = new AuthResultDto("a", "r", Moment, "bob", Framework.Security.UserRole.Admin, true, true);
 
         // Act
         AuthResponse message = _auth.ToMessage(dto);
@@ -57,6 +57,9 @@ public sealed class MapperTests
         message.AccessToken.Should().Be("a");
         message.RefreshToken.Should().Be("r");
         message.UserName.Should().Be("bob");
+        message.Role.Should().Be(UserRole.Admin);
+        message.StorageApproved.Should().BeTrue();
+        message.MustChangePassword.Should().BeTrue();
         message.AccessTokenExpiresAt.ToDateTimeOffset().Should().Be(Moment);
     }
 
@@ -224,5 +227,84 @@ public sealed class MapperTests
 
         // Assert
         chunk.Data.ToByteArray().Should().Equal(1, 2);
+    }
+
+    [Theory]
+    [InlineData(Framework.Security.UserRole.User, UserRole.User)]
+    [InlineData(Framework.Security.UserRole.Admin, UserRole.Admin)]
+    public void AuthMapper_ToMessageCurrentUser_MapsRoleAndFlags(Framework.Security.UserRole role, UserRole expected)
+    {
+        // Arrange
+        CurrentUserDto dto = new CurrentUserDto("bob", role, false, true);
+
+        // Act
+        CurrentUser message = _auth.ToMessage(dto);
+
+        // Assert
+        message.Should().BeEquivalentTo(new { UserName = "bob", Role = expected, StorageApproved = false, MustChangePassword = true });
+    }
+
+    [Fact]
+    public void AdminMapper_ToMessageUserList_MapsEverySummary()
+    {
+        // Arrange
+        AdminMapper mapper = new AdminMapper(_ids);
+        Guid id = Guid.NewGuid();
+        UserSummaryDto dto = new UserSummaryDto(id, "bob", true, 5, 10, Moment);
+
+        // Act
+        UserList message = mapper.ToMessage([dto]);
+
+        // Assert
+        UserSummary summary = message.Users.Should().ContainSingle().Subject;
+        summary.Should().BeEquivalentTo(new { Id = id.ToString(), UserName = "bob", StorageApproved = true, UsedBytes = 5L, QuotaBytes = 10L });
+        summary.CreatedAt.ToDateTimeOffset().Should().Be(Moment);
+    }
+
+    [Fact]
+    public void AdminMapper_ToDto_ParsesUserIdAndFlag()
+    {
+        // Arrange
+        AdminMapper mapper = new AdminMapper(_ids);
+        Guid id = Guid.NewGuid();
+
+        // Act
+        SetStorageAccessDto dto = mapper.ToDto(new SetStorageAccessRequest { UserId = id.ToString(), Approved = true });
+        SetQuotaDto quota = mapper.ToDto(new SetQuotaRequest { UserId = id.ToString(), QuotaBytes = 7 });
+        Guid deleted = mapper.ToUserId(new DeleteUserRequest { UserId = id.ToString() });
+
+        // Assert
+        dto.Should().Be(new SetStorageAccessDto(id, true));
+        quota.Should().Be(new SetQuotaDto(id, 7));
+        deleted.Should().Be(id);
+    }
+
+    [Fact]
+    public void AdminMapper_ToDto_MalformedUserId_ThrowsValidation()
+    {
+        // Arrange
+        AdminMapper mapper = new AdminMapper(_ids);
+
+        // Act
+        Func<Guid> act = () => mapper.ToUserId(new DeleteUserRequest { UserId = "nope" });
+
+        // Assert
+        act.Should().Throw<ValidationException>();
+    }
+
+    [Fact]
+    public void FolderMapper_ToDtoEnsureFolderPath_ParsesParentAndKeepsSegmentOrder()
+    {
+        // Arrange
+        Guid parent = Guid.NewGuid();
+        EnsureFolderPathRequest request = new EnsureFolderPathRequest { ParentId = parent.ToString() };
+        request.Segments.AddRange(["a", "b"]);
+
+        // Act
+        EnsureFolderPathDto dto = _folders.ToDto(request);
+
+        // Assert
+        dto.ParentId.Should().Be(parent);
+        dto.Segments.Should().Equal("a", "b");
     }
 }

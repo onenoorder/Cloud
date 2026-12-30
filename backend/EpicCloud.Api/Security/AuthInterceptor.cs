@@ -6,6 +6,7 @@ using EpicCloud.Framework.Exceptions;
 using EpicCloud.Framework.Security;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
+using Grpc.AspNetCore.Server;
 
 namespace EpicCloud.Api.Security;
 
@@ -13,6 +14,7 @@ namespace EpicCloud.Api.Security;
 public sealed class AuthInterceptor(
     ITokenService tokens,
     IBearerTokenReader reader,
+    ILocalRequestDetector localRequests,
     ICallerContextAccessor accessor) : Interceptor
 {
     public override Task<TResponse> UnaryServerHandler<TRequest, TResponse>(
@@ -33,16 +35,20 @@ public sealed class AuthInterceptor(
     private void Authenticate(ServerCallContext context)
     {
         string? token = reader.Read(context.RequestHeaders);
-        accessor.Set(context, token is null ? CallerContext.Anonymous : Validate(token));
+        bool isLocal = localRequests.IsLocal(context.GetHttpContext());
+        accessor.Set(context, token is null ? CallerContext.Anonymous(isLocal) : Validate(token, isLocal));
     }
 
-    private CallerContext Validate(string token)
+    private CallerContext Validate(string token, bool isLocal)
     {
         CallerContext result;
-        try { result = new CallerContext(true, tokens.ValidateAccessToken(token)); }
+        try { result = ToCaller(tokens.ValidateAccessToken(token), isLocal); }
         catch (UnauthenticatedException) { throw InvalidTokenException(); }
         return result;
     }
+
+    private static CallerContext ToCaller(AccessTokenIdentity identity, bool isLocal) =>
+        new(true, identity.UserId, identity.Role, isLocal);
 
     private static RpcException InvalidTokenException() =>
         new(new Status(StatusCode.Unauthenticated, "Invalid or expired token."));

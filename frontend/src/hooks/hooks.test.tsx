@@ -1,4 +1,5 @@
 import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { MissingProviderError, NotFoundError } from '../errors/EpicCloudError';
 import { aFile, aFolder, aRootFolder, someContents } from '../test-utils/fakes';
 import { createTestApi, createWrapper } from '../test-utils/render';
@@ -196,6 +197,40 @@ describe('useUpload', () => {
     expect(result.current.items).toHaveLength(0);
   });
 
+  it('removes finished items automatically after ten seconds', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const api = createTestApi();
+    api.uploadService.upload.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useUpload('root'), { wrapper: createWrapper(api) });
+    act(() => result.current.addFiles([new File(['x'], 'x.txt')]));
+    act(() => result.current.cancel(result.current.items[0]?.id ?? ''));
+
+    // Act
+    act(() => vi.advanceTimersByTime(10_000));
+
+    // Assert
+    expect(result.current.items).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
+  it('keeps finished items before ten seconds have passed', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const api = createTestApi();
+    api.uploadService.upload.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useUpload('root'), { wrapper: createWrapper(api) });
+    act(() => result.current.addFiles([new File(['x'], 'x.txt')]));
+    act(() => result.current.cancel(result.current.items[0]?.id ?? ''));
+
+    // Act
+    act(() => vi.advanceTimersByTime(9_999));
+
+    // Assert
+    expect(result.current.items).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it('refreshes the folder listing when an upload completes', async () => {
     // Arrange
     const api = createTestApi();
@@ -249,6 +284,21 @@ describe('useAuth', () => {
 
     // Assert
     expect(act).toThrow(MissingProviderError);
+  });
+
+  it('clears the cached data of the previous user when logging out', async () => {
+    // Arrange
+    const api = createTestApi();
+    api.store.write('refresh-1');
+    const { result } = renderHook(() => ({ auth: useAuth(), client: useQueryClient() }), { wrapper: createWrapper(api) });
+    await waitFor(() => expect(result.current.auth.status).toBe('authenticated'));
+    result.current.client.setQueryData(['folder', 'private'], 'secret');
+
+    // Act
+    await act(() => result.current.auth.logout());
+
+    // Assert
+    expect(result.current.client.getQueryData(['folder', 'private'])).toBeUndefined();
   });
 });
 

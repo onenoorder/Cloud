@@ -22,4 +22,7 @@ public sealed class LoggingFolderService(IFolderService inner, IUseCaseLogger lo
 
     public Task DeleteFolderAsync(ICallerContext caller, Guid folderId, CancellationToken cancellationToken) =>
         logger.RunAsync(UseCaseContext.For(caller, "DeleteFolder", folderId), () => inner.DeleteFolderAsync(caller, folderId, cancellationToken));
+
+    public Task<FolderDto> EnsureFolderPathAsync(ICallerContext caller, EnsureFolderPathDto request, CancellationToken cancellationToken) =>
+        logger.RunAsync(UseCaseContext.For(caller, "EnsureFolderPath", request.ParentId), () => inner.EnsureFolderPathAsync(caller, request, cancellationToken));
 }

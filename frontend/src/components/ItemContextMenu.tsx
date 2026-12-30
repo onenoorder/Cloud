@@ -1,3 +1,4 @@
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DownloadIcon from '@mui/icons-material/Download';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
@@ -9,14 +10,16 @@ import type { BrowserItem, MenuTarget } from '../hooks/browserItems';
 
 export interface ItemContextMenuProps {
   readonly target: MenuTarget | null;
+  readonly canCreate: boolean;
   readonly onClose: () => void;
+  readonly onNewFolder: (item: BrowserItem) => void;
   readonly onRename: (item: BrowserItem) => void;
   readonly onMove: (item: BrowserItem) => void;
   readonly onDelete: (item: BrowserItem) => void;
   readonly onDownload: (item: BrowserItem) => void;
 }
 
-export function ItemContextMenu({ target, onClose, onRename, onMove, onDelete, onDownload }: ItemContextMenuProps) {
+export function ItemContextMenu({ target, canCreate, onClose, onNewFolder, onRename, onMove, onDelete, onDownload }: ItemContextMenuProps) {
   const choose = (action: (item: BrowserItem) => void) => () => {
     onClose();
     if (target !== null) {
@@ -30,9 +33,17 @@ export function ItemContextMenu({ target, onClose, onRename, onMove, onDelete, o
         Download
       </MenuItem>
     ) : null;
+  const newFolder =
+    target?.item.kind === 'folder' ? (
+      <MenuItem disabled={!canCreate} onClick={choose(onNewFolder)}>
+        <ListItemIcon><CreateNewFolderIcon fontSize="small" /></ListItemIcon>
+        New folder
+      </MenuItem>
+    ) : null;
   return (
     <Menu anchorEl={target?.anchor} open={target !== null} onClose={onClose}>
       {download}
+      {newFolder}
       <MenuItem onClick={choose(onRename)}>
         <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>
         Rename

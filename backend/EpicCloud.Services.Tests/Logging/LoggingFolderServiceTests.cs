@@ -23,6 +23,7 @@ public sealed class LoggingFolderServiceTests
         { "RenameFolder", (s, c) => s.RenameFolderAsync(c, new RenameFolderDto(Guid.NewGuid(), "docs"), Ct) },
         { "MoveFolder", (s, c) => s.MoveFolderAsync(c, new MoveFolderDto(Guid.NewGuid(), Guid.NewGuid()), Ct) },
         { "DeleteFolder", (s, c) => s.DeleteFolderAsync(c, Guid.NewGuid(), Ct) },
+        { "EnsureFolderPath", (s, c) => s.EnsureFolderPathAsync(c, new EnsureFolderPathDto(Guid.NewGuid(), ["a"]), Ct) },
     };
 
     [Theory]

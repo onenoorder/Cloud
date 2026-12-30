@@ -30,7 +30,7 @@ public sealed class LoginAuthenticatorTests
         hasher.Verify("pw", "stored-hash").Returns(true);
 
         // Act
-        User result = await sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), Ct);
+        User result = await sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), true, Ct);
 
         // Assert
         result.Should().BeSameAs(user);
@@ -47,7 +47,7 @@ public sealed class LoginAuthenticatorTests
         hasher.Verify("bad", "stored-hash").Returns(false);
 
         // Act
-        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "bad", "ip"), Ct);
+        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "bad", "ip"), true, Ct);
 
         // Assert
         await act.Should().ThrowAsync<UnauthenticatedException>().WithMessage("invalid credentials");
@@ -62,7 +62,7 @@ public sealed class LoginAuthenticatorTests
         users.FindByUserNameAsync(UserName.Create("alice"), Ct).Returns((User?)null);
 
         // Act
-        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), Ct);
+        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), true, Ct);
 
         // Assert
         await act.Should().ThrowAsync<UnauthenticatedException>().WithMessage("invalid credentials");
@@ -77,7 +77,7 @@ public sealed class LoginAuthenticatorTests
         LoginDto request = new LoginDto("a b", "pw", "ip");
 
         // Act
-        Func<Task<User>> act = () => sut.AuthenticateAsync(request, Ct);
+        Func<Task<User>> act = () => sut.AuthenticateAsync(request, true, Ct);
 
         // Assert
         await act.Should().ThrowAsync<UnauthenticatedException>().WithMessage("invalid credentials");
@@ -94,10 +94,58 @@ public sealed class LoginAuthenticatorTests
         hasher.Verify("pw", "stored-hash").Returns(true);
 
         // Act
-        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), Ct);
+        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), true, Ct);
 
         // Assert
         await act.Should().ThrowAsync<UnauthenticatedException>().WithMessage("invalid credentials");
         await users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_AdminFromLocalRequest_ReturnsAdmin()
+    {
+        // Arrange
+        User admin = new UserBuilder().Named("admin").Admin().Build();
+        users.FindByUserNameAsync(UserName.Create("admin"), Ct).Returns(admin);
+        hasher.Verify("pw", "stored-hash").Returns(true);
+
+        // Act
+        User result = await sut.AuthenticateAsync(new LoginDto("admin", "pw", "ip"), true, Ct);
+
+        // Assert
+        result.Should().BeSameAs(admin);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_AdminFromRemoteRequest_RejectsWithoutPasswordCheckOrLockoutCount()
+    {
+        // Arrange
+        User admin = new UserBuilder().Named("admin").Admin().Build();
+        users.FindByUserNameAsync(UserName.Create("admin"), Ct).Returns(admin);
+        hasher.Verify("pw", "stored-hash").Returns(true);
+
+        // Act
+        Func<Task<User>> act = () => sut.AuthenticateAsync(new LoginDto("admin", "pw", "ip"), false, Ct);
+
+        // Assert
+        await act.Should().ThrowAsync<UnauthenticatedException>().WithMessage("invalid credentials");
+        hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+        admin.FailedLoginCount.Should().Be(0);
+        await users.DidNotReceiveWithAnyArgs().UpdateAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_RegularUserFromRemoteRequest_StillSucceeds()
+    {
+        // Arrange
+        User user = new UserBuilder().Build();
+        users.FindByUserNameAsync(UserName.Create("alice"), Ct).Returns(user);
+        hasher.Verify("pw", "stored-hash").Returns(true);
+
+        // Act
+        User result = await sut.AuthenticateAsync(new LoginDto("alice", "pw", "ip"), false, Ct);
+
+        // Assert
+        result.Should().BeSameAs(user);
     }
 }

@@ -44,6 +44,7 @@ public sealed class HttpsTransportTests : IClassFixture<HttpsRequiredFactory>
     {
         // Arrange
         HttpClient client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Host = "cloud.example.com";
 
         // Act
         HttpResponseMessage response = await client.PostAsync("/epiccloud.AuthService/Login", new ByteArrayContent([]));
@@ -51,5 +52,32 @@ public sealed class HttpsTransportTests : IClassFixture<HttpsRequiredFactory>
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         response.Headers.GetValues("X-Content-Type-Options").Single().Should().Be("nosniff");
+    }
+
+    [Fact]
+    public async Task OtherEndpoint_HttpsRequiredLocalHostWithoutForwardedProto_IsNotRejected()
+    {
+        // Arrange
+        HttpClient client = _factory.CreateClient();
+
+        // Act
+        HttpResponseMessage response = await client.PostAsync("/epiccloud.AuthService/Login", new ByteArrayContent([]));
+
+        // Assert
+        response.StatusCode.Should().NotBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task OtherEndpoint_HttpsRequiredLocalHostWithPublicForwardedFor_IsRejected()
+    {
+        // Arrange
+        HttpClient client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.9");
+
+        // Act
+        HttpResponseMessage response = await client.PostAsync("/epiccloud.AuthService/Login", new ByteArrayContent([]));
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

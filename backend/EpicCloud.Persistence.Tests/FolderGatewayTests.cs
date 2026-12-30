@@ -276,4 +276,41 @@ public sealed class FolderGatewayTests : IDisposable
         // Assert
         (await gateways.Folders.FindAsync(user.Id, a.Id, default)).Should().NotBeNull();
     }
+
+    [Theory]
+    [InlineData("docs")]
+    [InlineData("DOCS")]
+    [InlineData("Docs")]
+    public async Task FindChildAsync_AnyCasing_ReturnsDirectChild(string lookup)
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        (User? user, Folder? root) = await gateways.SeedOwnerAsync();
+        Folder docs = TestData.NewFolder(user.Id, root.Id, "Docs");
+        await gateways.Folders.AddAsync(docs, default);
+
+        // Act
+        Folder? found = await gateways.Folders.FindChildAsync(user.Id, root.Id, ItemName.Create(lookup), default);
+
+        // Assert
+        found!.Id.Should().Be(docs.Id);
+    }
+
+    [Fact]
+    public async Task FindChildAsync_OtherOwnerOrOtherParent_ReturnsNull()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        (User? user, Folder? root) = await gateways.SeedOwnerAsync();
+        Folder docs = TestData.NewFolder(user.Id, root.Id, "Docs");
+        await gateways.Folders.AddAsync(docs, default);
+
+        // Act
+        Folder? otherOwner = await gateways.Folders.FindChildAsync(Guid.NewGuid(), root.Id, ItemName.Create("Docs"), default);
+        Folder? otherParent = await gateways.Folders.FindChildAsync(user.Id, docs.Id, ItemName.Create("Docs"), default);
+
+        // Assert
+        otherOwner.Should().BeNull();
+        otherParent.Should().BeNull();
+    }
 }

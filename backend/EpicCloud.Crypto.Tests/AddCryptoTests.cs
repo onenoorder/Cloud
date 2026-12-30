@@ -27,7 +27,7 @@ public sealed class AddCryptoTests : IDisposable
             .AddCrypto(configuration).BuildServiceProvider();
 
         // Act
-        AccessToken token = provider.GetRequiredService<ITokenService>().CreateAccessToken(Guid.NewGuid());
+        AccessToken token = provider.GetRequiredService<ITokenService>().CreateAccessToken(Guid.NewGuid(), UserRole.User);
 
         // Assert
         token.ExpiresAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddMinutes(5), TimeSpan.FromSeconds(10));

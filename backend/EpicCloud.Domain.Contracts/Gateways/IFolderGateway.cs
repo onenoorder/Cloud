@@ -14,6 +14,9 @@ public interface IFolderGateway
 
     Task<bool> IsNameTakenAsync(Guid ownerId, Guid parentId, ItemName name, Guid? excludeFolderId, CancellationToken cancellationToken);
 
+    /// <summary>Case-insensitive lookup of a direct child folder.</summary>
+    Task<Folder?> FindChildAsync(Guid ownerId, Guid parentId, ItemName name, CancellationToken cancellationToken);
+
     Task AddAsync(Folder folder, CancellationToken cancellationToken);
 
     Task UpdateAsync(Folder folder, CancellationToken cancellationToken);

@@ -230,4 +230,22 @@ public sealed class FileGatewayTests : IDisposable
 
     private static EpicCloud.Domain.Contracts.Entities.FileItem FileItemWithOwner(EpicCloud.Domain.Contracts.Entities.FileItem file, Guid ownerId) =>
         EpicCloud.Domain.Contracts.Entities.FileItem.Restore(file.Id, ownerId, file.FolderId, file.Name, file.Size, file.ContentType, file.Hash, file.ModifiedAt);
+
+    [Fact]
+    public async Task SumSizesByOwnerAsync_FilesOfTwoOwners_ReturnsTotalPerOwner()
+    {
+        // Arrange
+        TestGateways gateways = database.NewGateways();
+        (User? first, Folder? firstRoot) = await gateways.SeedOwnerAsync("alice");
+        (User? second, Folder? secondRoot) = await gateways.SeedOwnerAsync("bob");
+        await gateways.Files.AddAsync(TestData.NewFile(first.Id, firstRoot.Id, "a.txt", 10), default);
+        await gateways.Files.AddAsync(TestData.NewFile(first.Id, firstRoot.Id, "b.txt", 5), default);
+        await gateways.Files.AddAsync(TestData.NewFile(second.Id, secondRoot.Id, "c.txt", 7), default);
+
+        // Act
+        IReadOnlyDictionary<Guid, long> result = await gateways.Files.SumSizesByOwnerAsync(default);
+
+        // Assert
+        result.Should().BeEquivalentTo(new Dictionary<Guid, long> { [first.Id] = 15, [second.Id] = 7 });
+    }
 }

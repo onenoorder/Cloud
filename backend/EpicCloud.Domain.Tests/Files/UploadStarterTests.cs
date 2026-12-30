@@ -13,7 +13,7 @@ public class UploadStarterTests
     private readonly DomainTestContext context = new();
     private readonly CancellationToken token = CancellationToken.None;
 
-    private UploadStarter Sut => new(context.Finder, context.Names, context.Quota, context.Sessions, context.Clock, context.Options);
+    private UploadStarter Sut => new(context.Approval, context.Finder, context.Names, context.Quota, context.Sessions, context.Clock, context.Options);
 
     [Fact]
     public async Task StartAsync_ValidRequest_StoresSessionExpiringAfterConfiguredLifetime()
@@ -67,6 +67,20 @@ public class UploadStarterTests
 
         // Assert
         await act.Should().ThrowAsync<QuotaExceededException>();
+        await context.Sessions.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task StartAsync_UnapprovedUser_ThrowsPermissionDeniedWithoutSession()
+    {
+        // Arrange
+        context.AddUnapprovedUser();
+
+        // Act
+        Func<Task> act = () => Sut.StartAsync(context.OwnerId, context.Root.Id, ItemName.Create("a.bin"), FileSize.Create(10), "text/plain", token);
+
+        // Assert
+        await act.Should().ThrowAsync<PermissionDeniedException>();
         await context.Sessions.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 }

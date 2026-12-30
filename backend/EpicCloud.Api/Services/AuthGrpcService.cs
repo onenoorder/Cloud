@@ -21,11 +21,14 @@ public sealed class AuthGrpcService(
     public override async Task<AuthResponse> Login(LoginRequest request, ServerCallContext context)
     {
         LoginDto dto = mapper.ToDto(request, addresses.Resolve(context));
-        return mapper.ToMessage(await auth.LoginAsync(dto, context.CancellationToken));
+        return mapper.ToMessage(await auth.LoginAsync(callers.Get(context), dto, context.CancellationToken));
     }
 
     public override async Task<AuthResponse> RefreshToken(RefreshTokenRequest request, ServerCallContext context) =>
-        mapper.ToMessage(await auth.RefreshTokenAsync(mapper.ToDto(request), context.CancellationToken));
+        mapper.ToMessage(await auth.RefreshTokenAsync(callers.Get(context), mapper.ToDto(request), context.CancellationToken));
+
+    public override async Task<CurrentUser> GetCurrentUser(Empty request, ServerCallContext context) =>
+        mapper.ToMessage(await auth.GetCurrentUserAsync(callers.Get(context), context.CancellationToken));
 
     public override async Task<Empty> Logout(LogoutRequest request, ServerCallContext context)
     {

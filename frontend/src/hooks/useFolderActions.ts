@@ -11,17 +11,11 @@ export interface MoveVariables {
   readonly targetId: string;
 }
 
-export interface CreateFolderVariables {
-  readonly parentId: string;
-  readonly name: string;
-}
-
 function useFolderMutations() {
   const { folders } = useApi();
-  const createFolder = useInvalidatingMutation<CreateFolderVariables, unknown>((v) => folders.create(v.parentId, v.name));
   const renameFolder = useInvalidatingMutation<RenameVariables, unknown>((v) => folders.rename(v.id, v.newName));
   const moveFolder = useInvalidatingMutation<MoveVariables, unknown>((v) => folders.move(v.id, v.targetId));
-  return { createFolder, renameFolder, moveFolder };
+  return { renameFolder, moveFolder };
 }
 
 function useFileMutations() {

@@ -111,4 +111,18 @@ public class OwnedResourceFinderTests
         // Assert
         result.Should().BeSameAs(context.Root);
     }
+
+    [Fact]
+    public async Task GetRootFolderAsync_AdminWithoutRootFolder_ThrowsNotFound()
+    {
+        // Arrange
+        User admin = new UserBuilder().AsAdmin().WithId(context.OwnerId).Build();
+        context.Users.FindByIdAsync(context.OwnerId, Arg.Any<CancellationToken>()).Returns(admin);
+
+        // Act
+        Func<Task> act = () => context.Finder.GetRootFolderAsync(context.OwnerId, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<NotFoundException>();
+    }
 }

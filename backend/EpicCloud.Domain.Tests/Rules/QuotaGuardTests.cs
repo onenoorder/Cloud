@@ -45,6 +45,7 @@ public class QuotaGuardTests
     public async Task EnsureWithinQuotaAsync_UnknownUser_ThrowsNotFound()
     {
         // Arrange
+        context.Users.FindByIdAsync(context.OwnerId, Arg.Any<CancellationToken>()).Returns((User?)null);
 
         // Act
         Func<Task> act = () => context.Quota.EnsureWithinQuotaAsync(context.OwnerId, FileSize.Create(1), CancellationToken.None);

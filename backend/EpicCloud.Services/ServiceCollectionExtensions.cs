@@ -1,4 +1,5 @@
 using EpicCloud.Framework.Services;
+using EpicCloud.Services.Admin;
 using EpicCloud.Services.Auth;
 using EpicCloud.Services.Files;
 using EpicCloud.Services.Folders;
@@ -16,6 +17,10 @@ public static class ServiceCollectionExtensions
             .AddSingleton<ILoginTimingEqualizer, LoginTimingEqualizer>()
             .AddScoped<IAuthTokenIssuer, AuthTokenIssuer>()
             .AddScoped<ILoginAuthenticator, LoginAuthenticator>()
+            .AddScoped<IAdminAccessGuard, AdminAccessGuard>()
+            .AddScoped<IAdminSeeder, AdminSeeder>()
+            .AddScoped<IAdminPasswordResetter, AdminPasswordResetter>()
+            .AddLogged<IAdminService, AdminService, LoggingAdminService>()
             .AddLogged<IAuthService, AuthService, LoggingAuthService>()
             .AddLogged<IFolderService, FolderService, LoggingFolderService>()
             .AddLogged<IFileService, FileService, LoggingFileService>();

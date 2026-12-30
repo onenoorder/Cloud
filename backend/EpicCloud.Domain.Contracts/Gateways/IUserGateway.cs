@@ -13,4 +13,11 @@ public interface IUserGateway
     Task AddAsync(User user, CancellationToken cancellationToken);
 
     Task UpdateAsync(User user, CancellationToken cancellationToken);
+
+    Task<User?> FindAdminAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken);
+
+    /// <summary>Removes the user with refresh tokens, upload sessions, folders and files (database only).</summary>
+    Task DeleteAsync(Guid userId, CancellationToken cancellationToken);
 }

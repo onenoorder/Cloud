@@ -35,14 +35,22 @@ public static class DomainServiceCollectionExtensions
             .AddScoped<NameUniquenessSpecification>()
             .AddScoped<FolderSubtreeGuard>()
             .AddScoped<QuotaGuard>()
+            .AddScoped<StorageApprovalGuard>()
+            .AddScoped<FolderDepthGuard>()
             .AddScoped<DomainTransactionRunner>()
-            .AddScoped<UserRegistrar>();
+            .AddScoped<UserRegistrar>()
+            .AddScoped<UserLister>()
+            .AddScoped<StorageAccessSetter>()
+            .AddScoped<QuotaSetter>()
+            .AddScoped<UserDeleter>();
 
     private static IServiceCollection AddFolderOperations(this IServiceCollection services) =>
         services.AddScoped<FolderCreator>()
             .AddScoped<FolderRenamer>()
             .AddScoped<FolderMover>()
-            .AddScoped<FolderDeleter>();
+            .AddScoped<FolderDeleter>()
+            .AddScoped<FolderPathWalker>()
+            .AddScoped<FolderPathEnsurer>();
 
     private static IServiceCollection AddFileOperations(this IServiceCollection services) =>
         services.AddScoped<UploadDiscarder>()

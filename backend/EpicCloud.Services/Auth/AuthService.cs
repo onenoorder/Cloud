@@ -2,9 +2,11 @@ using EpicCloud.Domain.Contracts.Entities;
 using EpicCloud.Domain.Contracts.Repositories;
 using EpicCloud.Domain.Contracts.ValueObjects;
 using EpicCloud.Framework.Dtos;
+using EpicCloud.Framework.Exceptions;
 using EpicCloud.Framework.Security;
 using EpicCloud.Framework.Services;
 using EpicCloud.Services.Security;
+using EpicCloud.Services.Admin;
 
 namespace EpicCloud.Services.Auth;
 
@@ -15,23 +17,27 @@ public sealed class AuthService(
     ITokenService tokens,
     ILoginAuthenticator loginAuthenticator,
     IAuthTokenIssuer issuer,
+    IAdminAccessGuard adminGuard,
     IClock clock) : IAuthService
 {
     public async Task<AuthResultDto> RegisterAsync(RegisterDto request, CancellationToken cancellationToken)
     {
+        UserName userName = UserName.Create(request.UserName);
+        ReservedUserNames.EnsureNotReserved(userName);
         passwordPolicy.EnsureAcceptable(request.Password);
-        User user = await users.RegisterAsync(UserName.Create(request.UserName), hasher.Hash(request.Password), cancellationToken);
-        return await issuer.IssueAsync(user, cancellationToken);
+        return await issuer.IssueAsync(await users.RegisterAsync(userName, hasher.Hash(request.Password), cancellationToken), cancellationToken);
     }
 
-    public async Task<AuthResultDto> LoginAsync(LoginDto request, CancellationToken cancellationToken) =>
-        await issuer.IssueAsync(await loginAuthenticator.AuthenticateAsync(request, cancellationToken), cancellationToken);
+    public async Task<AuthResultDto> LoginAsync(ICallerContext caller, LoginDto request, CancellationToken cancellationToken) =>
+        await issuer.IssueAsync(await loginAuthenticator.AuthenticateAsync(request, caller.IsLocalRequest, cancellationToken), cancellationToken);
 
-    public async Task<AuthResultDto> RefreshTokenAsync(RefreshTokenDto request, CancellationToken cancellationToken)
+    public async Task<AuthResultDto> RefreshTokenAsync(ICallerContext caller, RefreshTokenDto request, CancellationToken cancellationToken)
     {
         RefreshToken token = await FindActiveTokenAsync(request.RefreshToken, cancellationToken);
+        User user = await users.GetByIdAsync(token.UserId, cancellationToken);
+        adminGuard.EnsureLocalWhenAdmin(user, caller);
         await RevokeAsync(token, cancellationToken);
-        return await issuer.IssueAsync(await users.GetByIdAsync(token.UserId, cancellationToken), cancellationToken);
+        return await issuer.IssueAsync(user, cancellationToken);
     }
 
     public async Task LogoutAsync(LogoutDto request, CancellationToken cancellationToken) =>
@@ -39,11 +45,24 @@ public sealed class AuthService(
 
     public async Task ChangePasswordAsync(ICallerContext caller, ChangePasswordDto request, CancellationToken cancellationToken)
     {
-        User user = await users.GetByIdAsync(caller.RequireUserId(), cancellationToken);
+        User user = await GetLocalCallerAsync(caller, cancellationToken);
         EnsureCurrentPasswordMatches(user, request.CurrentPassword);
         passwordPolicy.EnsureAcceptable(request.NewPassword);
         user.ChangePasswordHash(hasher.Hash(request.NewPassword));
         await PersistNewPasswordAsync(user, cancellationToken);
+    }
+
+    public async Task<CurrentUserDto> GetCurrentUserAsync(ICallerContext caller, CancellationToken cancellationToken)
+    {
+        User user = await GetLocalCallerAsync(caller, cancellationToken);
+        return new CurrentUserDto(user.UserName.Value, user.Role, user.StorageApproved, user.MustChangePassword);
+    }
+
+    private async Task<User> GetLocalCallerAsync(ICallerContext caller, CancellationToken cancellationToken)
+    {
+        User user = await users.GetByIdAsync(caller.RequireUserId(), cancellationToken);
+        adminGuard.EnsureLocalWhenAdmin(user, caller);
+        return user;
     }
 
     private Task<RefreshToken?> FindTokenAsync(string token, CancellationToken cancellationToken) =>
@@ -68,7 +87,7 @@ public sealed class AuthService(
     {
         if (!hasher.Verify(currentPassword, user.PasswordHash))
         {
-            throw AuthFailures.InvalidCredentials();
+            throw new ValidationException("The current password is incorrect.");
         }
     }
 

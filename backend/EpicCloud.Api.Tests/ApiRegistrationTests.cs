@@ -24,6 +24,7 @@ public sealed class ApiRegistrationTests
         services.AddSingleton(Substitute.For<IAuthService>());
         services.AddSingleton(Substitute.For<IFolderService>());
         services.AddSingleton(Substitute.For<IFileService>());
+        services.AddSingleton(Substitute.For<IAdminService>());
         services.AddApi(configuration);
         return services.BuildServiceProvider();
     }

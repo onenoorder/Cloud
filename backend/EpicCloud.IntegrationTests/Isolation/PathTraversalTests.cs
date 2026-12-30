@@ -159,7 +159,7 @@ public sealed class PathTraversalTests : IClassFixture<EpicCloudFactory>
     }
 
     private async Task<TestUser> RegisterAsync() =>
-        await TestUser.RegisterAsync(_factory.CreateGrpcChannel(), UniqueName.For("user"));
+        await TestUser.RegisterApprovedAsync(_factory, UniqueName.For("user"));
 
     private static async Task<Folder> CreateFolderAsync(TestUser user, string name, string? parentId = null)
     {

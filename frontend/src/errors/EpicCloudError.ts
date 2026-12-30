@@ -9,6 +9,8 @@ export class NotFoundError extends EpicCloudError {}
 export class ValidationError extends EpicCloudError {}
 export class UnauthorizedError extends EpicCloudError {}
 export class PermissionDeniedError extends EpicCloudError {}
+export class StorageNotApprovedError extends PermissionDeniedError {}
+export class AdminPasswordChangeRequiredError extends PermissionDeniedError {}
 export class ConflictError extends EpicCloudError {}
 export class QuotaExceededError extends EpicCloudError {}
 export class RateLimitError extends EpicCloudError {}

@@ -83,7 +83,7 @@ public sealed class RateLimitTests
         // Arrange
         ILoginRateLimiter limiter = Substitute.For<ILoginRateLimiter>();
         limiter.TryAcquire("1.1.1.1").Returns(false);
-        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver());
+        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver(), Microsoft.Extensions.Options.Options.Create(new ApiOptions()));
         Metadata headers = new Metadata { { "x-forwarded-for", "1.1.1.1" } };
         FakeServerCallContext context = FakeServerCallContext.Create(LoginRateLimitInterceptor.LoginMethod, headers);
 
@@ -99,7 +99,7 @@ public sealed class RateLimitTests
     {
         // Arrange
         ILoginRateLimiter limiter = Substitute.For<ILoginRateLimiter>();
-        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver());
+        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver(), Microsoft.Extensions.Options.Options.Create(new ApiOptions()));
         FakeServerCallContext context = FakeServerCallContext.Create("/epiccloud.AuthService/Register");
 
         // Act
@@ -116,9 +116,56 @@ public sealed class RateLimitTests
         // Arrange
         ILoginRateLimiter limiter = Substitute.For<ILoginRateLimiter>();
         limiter.TryAcquire(Arg.Any<string>()).Returns(true);
-        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver());
+        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver(), Microsoft.Extensions.Options.Options.Create(new ApiOptions()));
         DefaultHttpContext http = new DefaultHttpContext();
         FakeServerCallContext context = FakeServerCallContext.Create(LoginRateLimitInterceptor.LoginMethod, httpContext: http);
+
+        // Act
+        string result = await sut.UnaryServerHandler<string, string>("r", context, (_, _) => Task.FromResult("ok"));
+
+        // Assert
+        result.Should().Be("ok");
+    }
+
+    [Fact]
+    public void TryAcquire_ExplicitLimit_UsesThatLimitInsteadOfLoginAttempts()
+    {
+        // Arrange
+        _limiter.TryAcquire("k", 5);
+        _limiter.TryAcquire("k", 5);
+
+        // Act
+        bool third = _limiter.TryAcquire("k", 5);
+
+        // Assert
+        third.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UnaryServerHandler_AdminCallOverLimit_ThrowsResourceExhaustedWithAdminKey()
+    {
+        // Arrange
+        ILoginRateLimiter limiter = Substitute.For<ILoginRateLimiter>();
+        limiter.TryAcquire("admin:1.1.1.1", 60).Returns(false);
+        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver(), Microsoft.Extensions.Options.Options.Create(new ApiOptions()));
+        Metadata headers = new Metadata { { "x-forwarded-for", "1.1.1.1" } };
+        FakeServerCallContext context = FakeServerCallContext.Create("/epiccloud.AdminService/ListUsers", headers);
+
+        // Act
+        Func<Task<string>> act = () => sut.UnaryServerHandler<string, string>("r", context, (_, _) => Task.FromResult("ok"));
+
+        // Assert
+        (await act.Should().ThrowAsync<RpcException>()).Which.StatusCode.Should().Be(StatusCode.ResourceExhausted);
+    }
+
+    [Fact]
+    public async Task UnaryServerHandler_AdminCallWithinLimit_Continues()
+    {
+        // Arrange
+        ILoginRateLimiter limiter = Substitute.For<ILoginRateLimiter>();
+        limiter.TryAcquire(Arg.Any<string>(), Arg.Any<int>()).Returns(true);
+        LoginRateLimitInterceptor sut = new LoginRateLimitInterceptor(limiter, new ClientAddressResolver(), Microsoft.Extensions.Options.Options.Create(new ApiOptions()));
+        FakeServerCallContext context = FakeServerCallContext.Create("/epiccloud.AdminService/DeleteUser", httpContext: new DefaultHttpContext());
 
         // Act
         string result = await sut.UnaryServerHandler<string, string>("r", context, (_, _) => Task.FromResult("ok"));

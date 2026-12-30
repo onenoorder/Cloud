@@ -8,6 +8,7 @@ import { NotFoundError } from '../errors/EpicCloudError';
 import type { UploadProgress } from '../api/upload/uploadTypes';
 import { App } from '../App';
 import { renderSignedIn, renderSignedOut } from '../test-utils/render';
+import { anUploadEntry } from '../test-utils/fakes';
 import { requireContext } from '../state/requireContext';
 import { MissingProviderError } from '../errors/EpicCloudError';
 
@@ -184,52 +185,52 @@ describe('UploadProgressList', () => {
 });
 
 describe('UploadDropzone', () => {
-  it('passes the dropped files on when files are dropped', () => {
+  it('hands the drop data on when files are dropped', () => {
     // Arrange
-    const onFiles = vi.fn();
-    render(<UploadDropzone onFiles={onFiles} />);
+    const entry = anUploadEntry();
+    render(<UploadDropzone entry={entry} />);
     const file = new File(['x'], 'x.txt');
 
     // Act
-    fireEvent.drop(screen.getByText('Drag and drop files here'), { dataTransfer: { files: [file] } });
+    fireEvent.drop(screen.getByText('Drag and drop files or folders here'), { dataTransfer: { files: [file] } });
 
     // Assert
-    expect(onFiles).toHaveBeenCalledWith([file]);
+    expect(entry.addDrop).toHaveBeenCalledTimes(1);
   });
 
   it('highlights and resets when a file is dragged over and leaves', () => {
     // Arrange
-    const onFiles = vi.fn();
-    render(<UploadDropzone onFiles={onFiles} />);
-    const target = screen.getByText('Drag and drop files here');
+    const entry = anUploadEntry();
+    render(<UploadDropzone entry={entry} />);
+    const target = screen.getByText('Drag and drop files or folders here');
 
     // Act
     fireEvent.dragOver(target);
     fireEvent.dragLeave(target);
 
     // Assert
-    expect(onFiles).not.toHaveBeenCalled();
+    expect(entry.addDrop).not.toHaveBeenCalled();
   });
 
   it('passes the photo on when a photo is taken', async () => {
     // Arrange
     const user = userEvent.setup();
-    const onFiles = vi.fn();
-    render(<UploadDropzone onFiles={onFiles} />);
+    const entry = anUploadEntry();
+    render(<UploadDropzone entry={entry} />);
     const photo = new File(['x'], 'p.jpg', { type: 'image/jpeg' });
 
     // Act
     await user.upload(screen.getByLabelText('Take a photo to upload'), photo);
 
     // Assert
-    expect(onFiles).toHaveBeenCalledWith([photo]);
+    expect(entry.addFiles).toHaveBeenCalledWith([photo]);
   });
 
   it('opens the file dialog when Choose files is pressed', async () => {
     // Arrange
     const user = userEvent.setup();
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
-    render(<UploadDropzone onFiles={vi.fn()} />);
+    render(<UploadDropzone entry={anUploadEntry()} />);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Choose files' }));
@@ -237,6 +238,54 @@ describe('UploadDropzone', () => {
     // Assert
     expect(click).toHaveBeenCalledTimes(1);
     click.mockRestore();
+  });
+
+  it('opens the folder dialog when Choose folder is pressed and folders are supported', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<UploadDropzone entry={anUploadEntry({ folderSupported: true })} />);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Choose folder' }));
+
+    // Assert
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
+  it('hides Choose folder when folders are not supported', () => {
+    // Arrange
+
+    // Act
+    render(<UploadDropzone entry={anUploadEntry({ folderSupported: false })} />);
+
+    // Assert
+    expect(screen.queryByRole('button', { name: 'Choose folder' })).not.toBeInTheDocument();
+  });
+
+  it('disables the choose buttons when uploading is not enabled', () => {
+    // Arrange
+
+    // Act
+    render(<UploadDropzone entry={anUploadEntry({ enabled: false, folderSupported: true })} />);
+
+    // Assert
+    expect(screen.getByRole('button', { name: 'Choose files' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose folder' })).toBeDisabled();
+  });
+
+  it('passes the folder files on when a folder is chosen', async () => {
+    // Arrange
+    const entry = anUploadEntry({ folderSupported: true });
+    render(<UploadDropzone entry={entry} />);
+    const file = new File(['x'], 'a.txt');
+
+    // Act
+    fireEvent.change(screen.getByLabelText('Choose a folder to upload'), { target: { files: [file] } });
+
+    // Assert
+    expect(entry.addFolderFiles).toHaveBeenCalledWith([file]);
   });
 });
 

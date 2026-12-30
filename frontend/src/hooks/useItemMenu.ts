@@ -6,6 +6,7 @@ import { useItemActions } from './useItemActions';
 type Dialogs = ReturnType<typeof useBrowserDialogs>;
 
 const menuActions = (dialogs: Dialogs, download: (item: BrowserItem) => void) => ({
+  onNewFolder: (item: BrowserItem) => dialogs.open({ type: 'create', parentId: item.id }),
   onRename: (item: BrowserItem) => dialogs.open({ type: 'rename', item }),
   onMove: (item: BrowserItem) => dialogs.open({ type: 'move', item }),
   onDelete: (item: BrowserItem) => dialogs.open({ type: 'delete', items: [item] }),
