@@ -105,6 +105,22 @@ describe('Admin account', () => {
     await waitFor(() => expect(api.admin.setQuota).toHaveBeenCalledWith('user-1', 20 * 1024 ** 3));
   });
 
+  it('changes the admin password from the admin page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const api = adminApi();
+    api.auth.changePassword.mockResolvedValue(undefined);
+    renderApp(api, '/admin');
+    await user.type(await screen.findByLabelText(/current password/i), 'old-password');
+    await user.type(screen.getByLabelText(/new password/i), 'a brand new password');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+
+    // Assert
+    await waitFor(() => expect(api.auth.changePassword).toHaveBeenCalledWith('old-password', 'a brand new password'));
+  });
+
   it('disables saving the limit when the value is not a number', async () => {
     // Arrange
     const user = userEvent.setup();
