@@ -1,22 +1,36 @@
 # Operations
 
-## Compose commands
+## Deployment commands
 
 ```bash
-# Production: needs a secret file first (empty file = backend generates and stores a key in the keys volume)
+# Local Compose production
 mkdir -p secrets && touch secrets/master_key && chmod 444 secrets/master_key
 docker compose up -d --build
 docker compose ps                      # STATUS shows (healthy) for both services
 docker compose logs -f backend
 docker compose down                    # keeps the volumes
+
+# Production Swarm (run from a manager; registry images must be accessible to every eligible node)
+docker compose -f docker-compose-prod.yml build
+docker compose -f docker-compose-prod.yml push
+docker stack deploy --with-registry-auth -c docker-compose-prod.yml epiccloud
+docker stack services epiccloud
+docker service logs -f epiccloud_backend
 ```
 
-| | Production (`docker-compose.yml`) | Development (`+ docker-compose.dev.yml`) |
-|---|---|---|
-| Command | `docker compose up -d` | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` |
-| Frontend port | `127.0.0.1:8080` (only the reverse proxy may reach it) | `8080` on all interfaces |
-| `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` (gRPC reflection enabled) |
-| `Transport__RequireHttps` | `true` (requests need `X-Forwarded-Proto: https`, HSTS is sent) | `false` (plain `http://localhost:8080`) |
+| | Local Compose (`docker-compose.yml`) | Production Swarm (`docker-compose-prod.yml`) | Development (`+ docker-compose.dev.yml`) |
+|---|---|---|---|
+| Command | `docker compose up -d` | `docker stack deploy ... epiccloud` | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` |
+| Published ports | `127.0.0.1:8080` | frontend `8080`, backend `8081` in Swarm host mode; firewall both to the reverse proxy | `8080` on all interfaces |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Production` | `Development` (gRPC reflection enabled) |
+| `Transport__RequireHttps` | `true` | `true` (requests need `X-Forwarded-Proto: https`, HSTS is sent) | `false` (plain `http://localhost:8080`) |
+
+The Swarm stack uses the `es-castle:5000/epicsoft_cloud/*` image names in the production manifest; build and push
+those images before deploying. It schedules services on manager nodes labeled `arc=x64`. The frontend is published on
+host port 8080 and the backend on host port 8081 so the external reverse proxy can route `cloud.epicsoft.nl` to the
+frontend and `backend.cloud.epicsoft.nl` directly to the backend. Swarm host-mode ports have no loopback-only bind
+option: restrict both ports to the reverse proxy with the host firewall. The NFS server `es-castle` must export the
+production directories configured in the manifest.
 
 The containers run with a read-only root filesystem, `/tmp` as tmpfs, all Linux capabilities dropped (nginx keeps the
 three it needs to switch to its worker user) and `no-new-privileges`. The backend runs as the non-root user `app`
@@ -35,7 +49,12 @@ Certificate verification stays on; never disable it.
 
 - `secrets/master_key` is mounted at `/run/secrets/master_key`; it must be readable by uid 1654 (`chmod 444`).
 - Content: 32 random bytes as base64 (`openssl rand -base64 32 > secrets/master_key`).
-- Empty/missing: the backend generates a key and stores it in `/data/keys/master.key` (warning in the log; back it up).
+- Empty: the backend itself falls back to `/data/keys/master.key` or generates one, but Swarm rejects an empty secret.
+- The production Swarm manifest creates a Swarm secret from this file, so the file must exist on the manager when
+  deploying. Swarm mounts the non-empty secret read-only inside the backend task.
+- The Swarm update script generates a 32-byte Base64 secret if the file is missing or empty, and replaces an empty
+  directory at that path. It stops rather than deleting a non-empty directory. A newly generated secret takes
+  precedence over any key in the keys volume and can invalidate existing login tokens.
 - Invalid content: the backend **refuses to start** (the log names the source but never the value).
 - `secrets/` is git-ignored; never commit it.
 
@@ -47,10 +66,10 @@ Certificate verification stays on; never disable it.
 | backend `/health/ready` | Readiness: `200` when the database answers and the storage root is writable, else `503` |
 | frontend `/health` | nginx is up (`200 ok`) |
 
-Both backend endpoints are exempt from `RequireHttps`. Compose health checks: the backend runs
+Both backend endpoints are exempt from `RequireHttps`. The backend runs
 `dotnet EpicCloud.Host.dll --healthcheck` (GET `http://127.0.0.1:8080/health/ready`, exit code 0/1, no server started;
 the runtime image has no curl), the frontend runs `wget -qO- http://127.0.0.1:8080/health`. The frontend waits for a
-healthy backend. Through the proxy: `curl https://<host>/grpc/health/ready`.
+healthy backend in Compose; Swarm schedules them independently. Through the proxy: `curl https://<host>/grpc/health/ready`.
 
 ## Admin account
 
@@ -59,8 +78,9 @@ It has no files and cannot see the files of users. See [plan.md](../plan.md) §1
 
 **First login**
 
-1. On the docker host open `http://localhost:8080` (production binds the frontend to `127.0.0.1:8080`). From another
-   machine use an SSH tunnel: `ssh -L 8080:127.0.0.1:8080 user@server`, then open `http://localhost:8080` locally.
+1. On the Docker host open `http://localhost:8080`. In Swarm, the host-mode port is published on the node's
+   interfaces, so keep the firewall rule that limits it to the reverse proxy. From another machine use an SSH tunnel:
+   `ssh -L 8080:127.0.0.1:8080 user@server`, then open `http://localhost:8080` locally.
 2. Sign in as `admin` with the first password `admin`. The backend logs the warning
    `The admin account still uses the default password` at every start until it is changed.
 3. The default password must be changed immediately (min. 12 characters, not a common password). Until then every admin

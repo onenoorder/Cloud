@@ -8,11 +8,11 @@ Each user has a private **root folder** and can only see and manage their own fi
 | Frontend | TypeScript + React (Vite), **blue theme**, installable on mobile as a **PWA** |
 | Backend | C# / .NET 10, ASP.NET Core gRPC |
 | Communication | gRPC (gRPC-Web from the browser), **one unversioned `.proto` contract** |
-| Database | **SQLite** file (not encrypted) via Entity Framework Core, stored in a docker-compose volume |
-| File storage | Plain files with the **real file and folder names** of the user in a docker-compose volume (file encryption is postponed) |
+| Database | **SQLite** file (not encrypted) via Entity Framework Core, stored in a Docker volume (NFS-backed in production) |
+| File storage | Plain files with the **real file and folder names** of the user in a Docker volume (NFS-backed in production; file encryption is postponed) |
 | Encryption | Post-quantum: TLS 1.3 with hybrid ML-KEM key exchange in transit, Argon2id for passwords, HMAC-SHA-512 tokens. Data at rest (database + files) is **not encrypted** for now |
 | Authentication | Username + password |
-| Deployment | `docker-compose` |
+| Deployment | Docker Compose for local use; Docker Swarm for production |
 
 ---
 
@@ -42,7 +42,8 @@ flowchart LR
 
     Browser -- "HTTPS / gRPC-Web" --> RP
     Mobile -- "HTTPS / gRPC-Web" --> RP
-    RP -- "HTTP (trusted network)" --> Nginx
+    RP -- "cloud.epicsoft.nl :8080" --> Nginx
+    RP -- "backend.cloud.epicsoft.nl :8081 (direct API)" --> Api
     Nginx -- "HTTP gRPC-Web (internal docker network)" --> Api
     Api --- VolDb
     Api --- VolFiles
@@ -51,7 +52,9 @@ flowchart LR
 ```
 
 - **HTTPS is done by the existing reverse proxy.** The containers do not handle TLS and have no certificates.
-- Only the `frontend` container exposes a port (`8080`, plain HTTP), and only for the reverse proxy. The backend lives on an internal docker network.
+- The frontend is published on host port `8080`; the backend is published on host port `8081` for the
+  `backend.cloud.epicsoft.nl` route. Both ports must be restricted to the external reverse proxy by the host firewall.
+- Browser app traffic uses `cloud.epicsoft.nl`; its `/grpc/` requests still pass through the frontend container to the backend.
 - All volumes are mounted **only in the backend container**.
 - The master key comes from an optional docker secret. If the secret is missing or empty, the backend **generates one at startup** and stores it in the `epiccloud-keys` volume (see Â§4.2). It is never stored in an image or the repository.
 
@@ -74,8 +77,8 @@ flowchart LR
 
 | Service | Image | Ports | Volumes / secrets |
 |---|---|---|---|
-| `frontend` | `epiccloud-frontend` (multi-stage: node build â†’ nginx) | `8080:8080` (bind to the proxy's interface, e.g. `127.0.0.1:8080:8080`) | â€“ |
-| `backend` | `epiccloud-backend` (multi-stage: dotnet sdk â†’ aspnet runtime) | internal only (`8080`) | `epiccloud-db`, `epiccloud-files`, `epiccloud-keys`, optional secret `master_key` |
+| `frontend` | `epiccloud-frontend` (multi-stage: node build â†’ nginx) | `8080:8080` (Swarm host mode; firewall to proxy) | â€“ |
+| `backend` | `epiccloud-backend` (multi-stage: dotnet sdk â†’ aspnet runtime) | `8081:8080` (Swarm host mode; firewall to proxy) | `epiccloud-db`, `epiccloud-files`, `epiccloud-keys`, optional secret `master_key` |
 
 ### Environments: production vs. local development
 
@@ -83,9 +86,10 @@ The **quantum-resistant transport stays in production**. For local development i
 
 ```mermaid
 flowchart LR
-    subgraph Prod["Production (docker-compose.yml)"]
+    subgraph Prod["Production (docker-compose-prod.yml, Docker Swarm)"]
         PB["Browser / phone"] -- "HTTPS Â· TLS 1.3 Â· X25519MLKEM768" --> PRP["Reverse proxy"]
-        PRP -- "HTTP" --> PFE["frontend :8080"] -- "HTTP" --> PBE["backend"]
+        PRP -- "cloud.epicsoft.nl :8080" --> PFE["frontend"] -- "HTTP /grpc/" --> PBE["backend"]
+        PRP -- "backend.cloud.epicsoft.nl :8081" --> PBE
     end
     subgraph Dev["Local development (docker-compose.dev.yml)"]
         DB["Browser on dev machine"] -- "plain HTTP<br/>http://localhost:8080" --> DFE["frontend :8080"] -- "HTTP" --> DBE["backend"]
@@ -94,11 +98,11 @@ flowchart LR
 
 | Setting | Production | Local development |
 |---|---|---|
-| Compose files | `docker-compose.yml` | `docker-compose.dev.yml` (`docker compose -f docker-compose.dev.yml up --build`) |
+| Compose files | `docker-compose-prod.yml` (Docker Swarm stack) | `docker-compose.dev.yml` (`docker compose -f docker-compose.dev.yml up --build`) |
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` |
 | Transport | HTTPS with PQ hybrid TLS via the reverse proxy | Plain HTTP on `localhost`, no proxy, no certificates |
 | `Transport:RequireHttps` (backend) | `true` â€“ requests whose `X-Forwarded-Proto` is not `https` are rejected | `false` |
-| Frontend port | `127.0.0.1:8080` (only for the proxy) | `localhost:8080` (directly in the browser) |
+| Published ports | frontend `8080`, backend `8081`, restricted to the proxy by the host firewall (Swarm host mode) | `localhost:8080` (directly in the browser) |
 | HSTS / `Secure` cookies | on | off |
 | Master key | docker secret or generated | generated automatically (empty secret) |
 | Extra dev tools | â€“ | gRPC reflection, detailed gRPC errors, Vite dev server with hot reload (`npm run dev`, proxies `/grpc` to the backend) |
@@ -120,8 +124,9 @@ flowchart LR
 - Both sides generate code from the same files at build time:
   - Backend: `Grpc.Tools` (`<Protobuf Include="../../proto/*.proto" GrpcServices="Server" />`).
   - Frontend: `@bufbuild/protoc-gen-es` + Connect-ES (gRPC-Web transport).
-- Frontend and backend are built from the same commit and deployed together by one `docker compose up --build`.
-  So there is always exactly one contract version, and both sides use it.
+- Frontend and backend are built from the same commit and deployed together: Compose builds locally, while production
+  pushes both images to the registry before deploying the Swarm stack. So there is always exactly one contract version,
+  and both sides use it.
 - A CI check fails the build if the generated code is out of date or if `buf breaking`/`buf lint` reports problems.
 
 ### Services (draft)
@@ -627,7 +632,8 @@ EpicCloud/
 â”‚  â”œâ”€ public/manifest.webmanifest
 â”‚  â”œâ”€ nginx.conf
 â”‚  â””â”€ Dockerfile
-â”œâ”€ docker-compose.yml             # production (behind the reverse proxy, PQ-TLS)
+â”œâ”€ docker-compose.yml             # local Compose production (behind the reverse proxy, PQ-TLS)
+â”œâ”€ docker-compose-prod.yml        # production Docker Swarm stack (NFS volumes)
 â”œâ”€ docker-compose.dev.yml         # standalone local development (plain HTTP on localhost)
 â”œâ”€ secrets/                       # git-ignored, optional master_key (generated at startup when empty)
 â””â”€ plan.md

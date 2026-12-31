@@ -1,8 +1,9 @@
 # Reverse proxy checklist
 
 EpicCloud does **not** terminate TLS. An external reverse proxy must do it, and it is also where the quantum-resistant
-transport lives (see [plan.md](../plan.md) §1 and §4). The compose `frontend` service (nginx, port `8080`, plain HTTP) is the
-only entry point behind the proxy; it serves the PWA and forwards `/grpc/` to the backend.
+transport lives (see [plan.md](../plan.md) §1 and §4). The frontend service (plain HTTP on host port `8080`) serves the
+PWA and forwards browser `/grpc/` requests to the backend. The backend is also published on host port `8081` for
+direct access through `backend.cloud.epicsoft.nl`.
 
 ## Checklist
 
@@ -17,8 +18,8 @@ only entry point behind the proxy; it serves the PWA and forwards `/grpc/` to th
 - [ ] `X-Forwarded-For` is **set to the real client address** (overwrite, never forward a client-supplied value) and
   `X-Forwarded-Proto: https` is set. The backend refuses non-HTTPS requests (`Transport__RequireHttps=true`) and uses
   the first `X-Forwarded-For` value for login rate limiting.
-- [ ] The frontend port (`127.0.0.1:8080` in `docker-compose.yml`) is reachable **only from the proxy**
-  (loopback, private network or firewall). Never publish it on a public interface.
+- [ ] Frontend port `8080` and backend port `8081` are reachable **only from the proxy** (in Swarm host mode, restrict
+  both with the host firewall). Never expose them to untrusted networks.
 - [ ] **Admin lock-down** (plan.md §10.2): the admin account only works for *local* requests. The backend treats a request
   as local only when the `Host` header is `localhost`, `127.0.0.1` or `[::1]` (configurable with `Admin__LocalHosts`),
   every `X-Forwarded-For` address is a loopback address and `X-Forwarded-Host` (if present) is local too. Therefore:
@@ -29,25 +30,26 @@ only entry point behind the proxy; it serves the PWA and forwards `/grpc/` to th
   - the proxy should pass the original `Host` (`proxy_set_header Host $host`) so the public domain is what the backend sees.
 - [ ] The proxy does not add `Server`/version information and does not duplicate the application's security headers
   (HSTS is the only header the proxy owns).
-- [ ] If the proxy runs on another machine over an untrusted network, also enable TLS between proxy and frontend.
+- [ ] If the proxy runs on another machine, use a trusted private network or enable TLS between the proxy and both
+  upstream services.
 
 ## nginx (OpenSSL 3.5+)
 
 ```nginx
 server {
   listen 80;
-  server_name cloud.example.com;
+  server_name cloud.epicsoft.nl backend.cloud.epicsoft.nl;
   return 301 https://$host$request_uri;
 }
 
 server {
   listen 443 ssl;
   http2 on;
-  server_name cloud.example.com;
+  server_name cloud.epicsoft.nl;
   server_tokens off;
 
-  ssl_certificate     /etc/ssl/cloud.example.com/fullchain.pem;
-  ssl_certificate_key /etc/ssl/cloud.example.com/privkey.pem;
+  ssl_certificate     /etc/ssl/cloud.epicsoft.nl/fullchain.pem;
+  ssl_certificate_key /etc/ssl/cloud.epicsoft.nl/privkey.pem;
   ssl_protocols       TLSv1.3;
   ssl_ecdh_curve      X25519MLKEM768:X25519:secp384r1;
 
@@ -75,9 +77,42 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;
   }
 }
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name backend.cloud.epicsoft.nl;
+  server_tokens off;
+
+  ssl_certificate     /etc/ssl/cloud.epicsoft.nl/fullchain.pem;
+  ssl_certificate_key /etc/ssl/cloud.epicsoft.nl/privkey.pem;
+  ssl_protocols       TLSv1.3;
+  ssl_ecdh_curve      X25519MLKEM768:X25519:secp384r1;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  client_max_body_size 16m;
+
+  location / {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+    proxy_hide_header Strict-Transport-Security;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
 ```
 
 `add_header` in a `location` drops inherited `add_header` lines; the example avoids that by only using it at server level.
+The certificate must cover both names. The production Nginx config in the `reverseproxy` project proxies to
+`192.168.1.74:8080` (frontend) and `192.168.1.74:8081` (backend), matching the Compose published ports. Firewall both
+ports so only the reverse proxy host can reach them. The frontend continues to serve browser API calls at
+`https://cloud.epicsoft.nl/grpc/`; the backend hostname provides direct API access. These upstreams use HTTP on the
+private LAN; if that network is untrusted, use a VPN or configure TLS between the proxy and both services.
 
 ## Caddy (2.10+)
 
@@ -155,25 +190,28 @@ itself; the frontend nginx already enforces `client_max_body_size 16m` on `/grpc
 
 ```bash
 # Negotiated group must be X25519MLKEM768 (OpenSSL 3.5+)
-openssl s_client -connect cloud.example.com:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "group|Protocol"
+openssl s_client -connect cloud.epicsoft.nl:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "group|Protocol"
 
 # TLS 1.2 must be refused
-openssl s_client -connect cloud.example.com:443 -tls1_2 </dev/null 2>&1 | grep -iE "alert|error"
+openssl s_client -connect cloud.epicsoft.nl:443 -tls1_2 </dev/null 2>&1 | grep -iE "alert|error"
 
 # curl built with OpenSSL 3.5+
-curl -sv --curves X25519MLKEM768 https://cloud.example.com/ -o /dev/null 2>&1 | grep -iE "SSL connection|using"
+curl -sv --curves X25519MLKEM768 https://cloud.epicsoft.nl/ -o /dev/null 2>&1 | grep -iE "SSL connection|using"
 
 # Security headers on the site and on the API
-curl -sI https://cloud.example.com/ | grep -iE "strict-transport|content-security|x-frame|x-content-type|referrer|permissions|cache-control|^server"
-curl -si -X POST https://cloud.example.com/grpc/epiccloud.AuthService/Login -H "content-type: application/grpc-web+proto" | grep -iE "^HTTP|cache-control|strict-transport"
+curl -sI https://cloud.epicsoft.nl/ | grep -iE "strict-transport|content-security|x-frame|x-content-type|referrer|permissions|cache-control|^server"
+curl -si -X POST https://cloud.epicsoft.nl/grpc/epiccloud.AuthService/Login -H "content-type: application/grpc-web+proto" | grep -iE "^HTTP|cache-control|strict-transport"
 
 # HTTP redirects, health endpoints answer
-curl -sI http://cloud.example.com/ | head -n 1
-curl -s https://cloud.example.com/health          # frontend: ok
-curl -s https://cloud.example.com/grpc/health/ready # backend: Healthy
+curl -sI http://cloud.epicsoft.nl/ | head -n 1
+curl -sI http://backend.cloud.epicsoft.nl/ | head -n 1
+curl -s https://cloud.epicsoft.nl/health               # frontend: ok
+curl -s https://cloud.epicsoft.nl/grpc/health/ready    # backend via frontend: Healthy
+curl -s https://backend.cloud.epicsoft.nl/health/ready # backend directly: Healthy
 
 # The frontend port must not be reachable from other hosts (expect refused/timeout)
 curl -m 3 http://<docker-host-public-ip>:8080/health
+curl -m 3 http://<docker-host-public-ip>:8081/health/ready
 
 # A forged Host must not reach the app (expect the proxy's default response, never EpicCloud content)
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Host: localhost" https://<proxy-public-ip>/health

@@ -1,0 +1,125 @@
+version: "3.8"
+
+x-hardening: &hardening
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  tmpfs:
+    - /tmp
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  frontend:
+    <<: *hardening
+    image: es-castle:5000/epicsoft_cloud/frontend
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: host
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /run
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      placement:
+        constraints:
+          - node.role == manager
+          - node.labels.arc == x64
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  backend:
+    <<: *hardening
+    image: es-castle:5000/epicsoft_cloud/backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Transport__RequireHttps: "true"
+    volumes:
+      - type: volume
+        source: epiccloud-db
+        target: /data/db
+        volume:
+          nocopy: true
+      - type: volume
+        source: epiccloud-files
+        target: /data/files
+        volume:
+          nocopy: true
+      - type: volume
+        source: epiccloud-keys
+        target: /data/keys
+        volume:
+          nocopy: true
+    secrets:
+      - source: master_key
+        target: master_key
+        mode: 0444
+    ports:
+      - target: 8080
+        published: 8081
+        protocol: tcp
+        mode: host
+    expose:
+      - "8080"
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+      placement:
+        constraints:
+          - node.role == manager
+          - node.labels.arc == x64
+    healthcheck:
+      test: ["CMD", "dotnet", "EpicCloud.Host.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  epiccloud-db:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=es-keep,nfsvers=4,nolock,soft,rw
+      device: :/EpiceSoft/Cloud/Production/db
+  epiccloud-files:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=es-keep,nfsvers=4,nolock,soft,rw
+      device: :/EpiceSoft/Cloud/Production/files
+  epiccloud-keys:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=es-keep,nfsvers=4,nolock,soft,rw
+      device: :/EpiceSoft/Cloud/Production/keys
+
+secrets:
+  master_key:
+    file: ./secrets/master_key
